@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  apkDownloadName,
   artifactLabel,
   artifactLabels,
   artifactTagRows,
   artifactVersion,
   fmtSize,
   groupArtifactsByVersion,
+  isApkUrl,
   isIosUserAgent,
 } from "../src/lib/catalog";
 import type { CatalogArtifact } from "../src/types";
@@ -129,5 +131,49 @@ describe("artifactLabels", () => {
     expect(labels.get("a")).toBe("1.0 android a");
     expect(labels.get("b")).toBe("1.0 android a.apk b");
     expect(labels.get("c")).toBe("1.0 android a.apk c");
+  });
+});
+
+describe("apkDownloadName", () => {
+  it("names the file after the app, version and a non-release build type", () => {
+    expect(apkDownloadName({ name: "삼국연대기", version: "1.0.16" })).toBe(
+      "삼국연대기-1.0.16.apk",
+    );
+    expect(
+      apkDownloadName({
+        name: "농지대장",
+        version: "2.1.3+12",
+        buildType: "debug",
+      }),
+    ).toBe("농지대장-2.1.3_12-debug.apk");
+    expect(
+      apkDownloadName({ name: "a", version: "1", buildType: "release" }),
+    ).toBe("a-1.apk");
+  });
+  it("strips path and control characters and never starts with a dot", () => {
+    expect(apkDownloadName({ name: "../x/y\u0000 z" })).toBe("x_y_z.apk");
+    expect(apkDownloadName({ name: "///" })).toBe("app.apk");
+    expect(apkDownloadName({ name: ".hidden" })).toBe("hidden.apk");
+  });
+  it("caps the name by bytes and keeps the version and marks", () => {
+    const n = apkDownloadName({ name: "가".repeat(200), version: "1.0.0" });
+    expect(n).toBe(`${"가".repeat(50)}-1.0.0.apk`);
+    const wide = apkDownloadName({
+      name: "\u{1D401}".repeat(100),
+      version: "2",
+    });
+    expect(new TextEncoder().encode(wide).length).toBeLessThanOrEqual(255);
+    expect(wide.endsWith("-2.apk")).toBe(true);
+    expect(apkDownloadName({ name: "हिन्दी" })).toBe("हिन्दी.apk");
+  });
+  it("only treats an .apk path as an APK", () => {
+    expect(
+      isApkUrl("https://d.yyt.life/apps/a/b/app-arm64-v8a-release.apk"),
+    ).toBe(true);
+    expect(isApkUrl("https://d.yyt.life/apps/a/b/app.aab")).toBe(false);
+    expect(
+      isApkUrl("itms-services://?action=download-manifest&url=x.apk"),
+    ).toBe(false);
+    expect(isApkUrl("not a url")).toBe(false);
   });
 });

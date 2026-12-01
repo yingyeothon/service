@@ -10,6 +10,8 @@ import { AUDIENCE_LABEL } from "../components/ListingSection";
 import { PageHeader } from "../components/PageHeader";
 import { RowMenu, type RowMenuItem } from "../components/RowMenu";
 import { Badge, CopyField, Notice } from "../components/ui";
+import { useApkDownload, progressSuffix } from "../lib/apkDownload";
+import { apkDownloadName } from "../lib/catalog";
 import { fmtRelative, fmtTime } from "../lib/format";
 import { noMatch, useListQuery } from "../lib/listQuery";
 import { notify } from "../lib/notify";
@@ -55,14 +57,27 @@ function DownloadLink({
   a: BrowseListing["artifacts"][number];
   title: string;
 }) {
+  const href = a.ios?.installUrl ?? a.url;
+  // An APK is saved under the listing's title, not the CDN's shared name.
+  const dl = useApkDownload(
+    href,
+    apkDownloadName({
+      name: title,
+      version: a.tags.version,
+      buildType: a.tags.build_type,
+    }),
+  );
   return (
     <Anchor
-      href={a.ios?.installUrl ?? a.url}
+      href={href}
       size="sm"
+      onClick={dl.onClick}
       aria-label={`${a.platform} ${a.tags.version ?? ""} of ${title}`.trim()}
+      aria-busy={dl.progress !== undefined || undefined}
     >
       {a.platform}
       {a.tags.version ? ` ${a.tags.version}` : ""}
+      {progressSuffix(dl.progress)}
     </Anchor>
   );
 }

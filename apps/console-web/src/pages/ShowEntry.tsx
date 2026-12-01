@@ -1,9 +1,10 @@
-import { Anchor, Button, Group, Text, TextInput } from "@mantine/core";
+import { Button, Group, Text, TextInput } from "@mantine/core";
 import { IconHeart, IconHeartFilled } from "@tabler/icons-react";
 import { type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api } from "../api";
 import { hasRole, useAuth } from "../auth";
+import { ApkAnchor } from "../components/ApkAnchor";
 import { Comments } from "../components/Comments";
 import { Crumbs } from "../components/Crumbs";
 import { PageSkeleton } from "../components/Loading";
@@ -14,6 +15,7 @@ import { ResourceDrawer, useDrawerForm } from "../components/ResourceDrawer";
 import { ScreenshotField } from "../components/ScreenshotField";
 import { Section } from "../components/Section";
 import { Badge, Notice } from "../components/ui";
+import { apkDownloadName } from "../lib/catalog";
 import { useConfirm } from "../lib/confirm";
 import { fmtTime } from "../lib/format";
 import { notify } from "../lib/notify";
@@ -123,9 +125,15 @@ export function ShowEntryPage() {
           <>
             <Badge tone="neutral">{e.target.kind}</Badge>
             {e.target.available && e.target.url ? (
-              <Anchor href={e.target.url} target="_blank" rel="noreferrer">
+              // A pinned app build is a CDN `.apk`: saved under the app's name.
+              <ApkAnchor
+                href={e.target.url}
+                filename={apkDownloadName({ name: e.target.name })}
+                target="_blank"
+                rel="noreferrer"
+              >
                 {e.target.name}
-              </Anchor>
+              </ApkAnchor>
             ) : (
               <Text size="sm" c="dimmed">
                 {e.target.name}

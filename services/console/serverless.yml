@@ -828,7 +828,7 @@ resources:
           SecurityHeadersConfig:
             ContentSecurityPolicy:
               Override: true
-              ContentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://yyt-console-posters-${self:custom.stage}.s3.ap-northeast-2.amazonaws.com; font-src 'self' data:; connect-src 'self' https://*.amazonaws.com ${self:custom.tracerReadOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+              ContentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://yyt-console-posters-${self:custom.stage}.s3.ap-northeast-2.amazonaws.com; font-src 'self' data:; connect-src 'self' https://*.amazonaws.com ${self:custom.artifactCdn.${self:custom.stage}} ${self:custom.tracerReadOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
             ContentTypeOptions:
               Override: true
             FrameOptions:

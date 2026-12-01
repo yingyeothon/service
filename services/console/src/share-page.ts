@@ -20,6 +20,12 @@ export interface SharePageBuild {
   version: string | null;
   /** The CDN URL (Android) or the `itms-services://` URL (iOS). */
   url: string;
+  /**
+   * Android: the name the page saves the APK under (`apkDownloadName`). The
+   * CDN is another origin, so the `download` attribute alone is ignored and
+   * the script fetches the file and saves a `blob:` URL under this name.
+   */
+  filename?: string;
 }
 
 export interface SharePageModel {
@@ -187,6 +193,22 @@ if(android||ios)$("desktop").hidden=true;
 if(android){show("android");var c=$("via-console");if(c)c.href="intent://"+hostPath+"#Intent;scheme=yytconsole;package=life.yyt.console;S.browser_fallback_url="+encodeURIComponent(d.pageUrl+"?noapp=1")+";end";
  if(/[?&]noapp=1/.test(location.search))show("noapp")}
 else if(ios){show("ios")}
+var dl=document.querySelectorAll("a[data-name]");
+var blobOk=!wv&&!kakao&&!line&&typeof fetch==="function"&&typeof Blob==="function"&&typeof URL.createObjectURL==="function";
+Array.prototype.forEach.call(dl,function(el){el.addEventListener("click",function(ev){
+ if(!blobOk||ev.button||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
+ ev.preventDefault();if(el.getAttribute("aria-busy"))return;el.setAttribute("aria-busy","true");
+ var label=el.textContent,href=el.href;
+ fetch(href,{mode:"cors",credentials:"omit"}).then(function(r){if(!r.ok)throw new Error(r.status);
+  var total=+r.headers.get("content-length")||0;if(!r.body||!r.body.getReader)return r.blob();
+  var rd=r.body.getReader(),parts=[],got=0;
+  var pump=function(){return rd.read().then(function(x){if(x.done)return new Blob(parts);
+   parts.push(x.value);got+=x.value.byteLength;el.textContent=label+(total?" ("+Math.min(100,Math.floor(got*100/total))+"%)":" (…)");return pump()})};
+  return pump()}).then(function(b){
+  var u=URL.createObjectURL(new Blob([b],{type:"application/vnd.android.package-archive"}));
+  var t=document.createElement("a");t.href=u;t.download=el.getAttribute("data-name");t.hidden=true;
+  document.body.appendChild(t);t.click();t.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)
+ }).catch(function(){location.href=href}).then(function(){el.textContent=label;el.removeAttribute("aria-busy")})})});
 var cp=$("copy");cp.addEventListener("click",function(){var done=function(){cp.textContent=d.copied};
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(d.pageUrl).then(done,function(){show("link");$("link").select()})}
  else{show("link");$("link").select()}});
@@ -194,13 +216,17 @@ var cp=$("copy");cp.addEventListener("click",function(){var done=function(){cp.t
 
 const sha = (s: string) =>
   `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
-/** The page's CSP; an app image adds its CDN origin (only that origin) to `img-src`. */
-function csp(imageOrigin?: string): string {
+/**
+ * The page's CSP; an app image adds its CDN origin (only that origin) to
+ * `img-src`, an APK its CDN origin to `connect-src` (the named-download fetch).
+ */
+function csp(imageOrigin?: string, apkOrigin?: string): string {
   return [
     "default-src 'none'",
     `script-src ${sha(SCRIPT)}`,
     `style-src ${sha(STYLE)}`,
     `img-src data:${imageOrigin ? ` ${imageOrigin}` : ""}`,
+    ...(apkOrigin ? [`connect-src ${apkOrigin}`] : []),
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
@@ -297,7 +323,13 @@ export function renderSharePage(
   const a = m.android;
   const i = m.ios;
   const downloads = [
-    a ? `<a class="btn" href="${escapeHtml(a.url)}" download>${t.apk}</a>` : "",
+    a
+      ? `<a class="btn" href="${escapeHtml(a.url)}" download${
+          a.filename
+            ? `="${escapeHtml(a.filename)}" data-name="${escapeHtml(a.filename)}"`
+            : ""
+        }>${t.apk}</a>`
+      : "",
   ].join("");
   const image = m.image ?? null;
   const body = `${
@@ -337,6 +369,7 @@ export function renderSharePage(
       ...HEADERS,
       "content-security-policy": csp(
         image ? new URL(image.url).origin : undefined,
+        a?.filename ? new URL(a.url).origin : undefined,
       ),
     },
     body: html,

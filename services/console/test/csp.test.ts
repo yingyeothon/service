@@ -43,11 +43,14 @@ describe("web CSP", () => {
       "blob:",
       "https://yyt-console-posters-${self:custom.stage}.s3.ap-northeast-2.amazonaws.com",
     ]);
-    // Plus the stage's tracer, which the SPA reads with a read ticket
-    // (decisions tracer #12); an unset `tracer-url` resolves to nothing.
+    // Plus the stage's artifact CDN, which an APK download fetches to save
+    // it under the app's name, and the stage's tracer, which the SPA reads
+    // with a read ticket (decisions tracer #12); an unset `tracer-url`
+    // resolves to nothing.
     expect(csp.get("connect-src")).toEqual([
       "'self'",
       "https://*.amazonaws.com",
+      "${self:custom.artifactCdn.${self:custom.stage}}",
       "${self:custom.tracerReadOrigin}",
     ]);
   });

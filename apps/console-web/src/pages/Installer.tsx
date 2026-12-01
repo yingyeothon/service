@@ -2,12 +2,14 @@ import { Anchor, Button, Card, Group, Table, Text } from "@mantine/core";
 import { IconDownload } from "@tabler/icons-react";
 import { Link, useSearchParams } from "react-router";
 import { api, ApiError } from "../api";
+import { ApkAnchor } from "../components/ApkAnchor";
 import { DataTable } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
 import { OpenAppButton } from "../components/OpenAppButton";
 import { Notice } from "../components/ui";
-import { isIosUserAgent } from "../lib/catalog";
+import { progressSuffix, useApkDownload } from "../lib/apkDownload";
+import { apkDownloadName, isIosUserAgent } from "../lib/catalog";
 import { fmtTime } from "../lib/format";
 import { useApiQuery } from "../lib/query";
 import type { InstallerDownload } from "../types";
@@ -61,8 +63,38 @@ export const latestDownload = (
   );
 };
 
+/** The console app's own name on the device, for the saved APK. */
+const installerFile = (d: InstallerDownload): string =>
+  apkDownloadName({ name: "잉여톤", version: d.version });
+
 const platformLabel = (p: InstallerDownload["platform"]): string =>
   p === "android" ? "Android" : p === "ios" ? "iOS" : p;
+
+/** The card's button; an APK is saved as `잉여톤-<version>.apk`. */
+function InstallerButton({
+  href,
+  filename,
+  label,
+}: {
+  href: string;
+  filename: string;
+  label: string;
+}) {
+  const dl = useApkDownload(href, filename);
+  return (
+    <Button
+      component="a"
+      href={href}
+      onClick={dl.onClick}
+      aria-busy={dl.progress !== undefined || undefined}
+      variant="default"
+      leftSection={<IconDownload size={16} aria-hidden="true" />}
+    >
+      {label}
+      {progressSuffix(dl.progress)}
+    </Button>
+  );
+}
 
 /**
  * Download button for the latest installer build. Renders nothing while the
@@ -89,15 +121,13 @@ export function InstallerDownloadCard({ compact }: { compact?: boolean }) {
           </Text>
         </div>
         <Group gap="sm">
-          <Button
-            component="a"
+          <InstallerButton
             href={href}
-            variant="default"
-            leftSection={<IconDownload size={16} aria-hidden="true" />}
-          >
-            {installUrl ? "Install app" : "Download installer"}
-            {latest.version ? ` v${latest.version}` : ""}
-          </Button>
+            filename={installerFile(latest)}
+            label={`${installUrl ? "Install app" : "Download installer"}${
+              latest.version ? ` v${latest.version}` : ""
+            }`}
+          />
           <OpenAppButton />
           {compact && (
             <Anchor component={Link} to="/installer" size="sm">
@@ -184,9 +214,14 @@ export function InstallerPage() {
           render={(d) => (
             <>
               <Table.Td>
-                <Anchor href={d.url} size="sm" fw={500}>
+                <ApkAnchor
+                  href={d.url}
+                  filename={installerFile(d)}
+                  size="sm"
+                  fw={500}
+                >
                   {d.filename}
-                </Anchor>
+                </ApkAnchor>
                 {ios && d.ios && (
                   <Button
                     component="a"

@@ -1,5 +1,4 @@
 import {
-  Anchor,
   Button,
   Code,
   Collapse,
@@ -18,6 +17,7 @@ import {
 import { useId, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../api";
+import { ApkAnchor } from "../components/ApkAnchor";
 import { Crumbs } from "../components/Crumbs";
 import { ListingSection } from "../components/ListingSection";
 import { DataTable } from "../components/DataTable";
@@ -30,6 +30,7 @@ import { Section } from "../components/Section";
 import { ShareModal } from "../components/ShareModal";
 import { Badge, DropZone, Notice } from "../components/ui";
 import {
+  apkDownloadName,
   artifactLabels,
   artifactTagRows,
   fmtSize,
@@ -661,14 +662,19 @@ export function CatalogAppPage() {
               <Table.Td style={NOWRAP}>
                 {/* A legacy row without an object key shows its whole CDN
                     URL, which would stretch the scroll width for everyone. */}
-                <Anchor
+                <ApkAnchor
                   href={art.url}
+                  filename={apkDownloadName({
+                    name: a?.name ?? art.appId,
+                    version: art.tags.version,
+                    buildType: art.tags.build_type,
+                  })}
                   size="sm"
                   truncate
                   maw={art.objectKey ? undefined : 320}
                 >
                   {art.objectKey?.split("/").pop() ?? art.url}
-                </Anchor>
+                </ApkAnchor>
                 {iosDevice && art.ios && (
                   <Button
                     component="a"

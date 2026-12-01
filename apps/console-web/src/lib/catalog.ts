@@ -136,3 +136,55 @@ export function artifactLabels(
     ]),
   );
 }
+
+/** Keeps letters (Hangul included), marks, digits and `._-`; the rest becomes `_`. */
+const fileSegment = (s: string): string =>
+  s
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "_")
+    .replace(/_+/g, "_")
+    .replace(/^[._-]+|[._-]+$/g, "");
+
+/** The longest prefix of whole code points within `max` UTF-8 bytes. */
+function clipBytes(s: string, max: number): string {
+  let out = "";
+  let bytes = 0;
+  for (const c of s) {
+    const n = new TextEncoder().encode(c).length;
+    if (bytes + n > max) break;
+    out += c;
+    bytes += n;
+  }
+  return out.replace(/[._-]+$/, "");
+}
+
+/**
+ * The name a browser saves an APK under: `<name>-<version>[-<buildType>].apk`
+ * (`삼국연대기-1.0.16.apk`). Every Flutter split build is uploaded as
+ * `app-arm64-v8a-release.apk`, so the CDN's own name would let one app's old
+ * download be opened in place of another's. `buildType` is left out when it
+ * is `release`. Mirrored in services/console/src/share-links.ts.
+ */
+export function apkDownloadName(p: {
+  name: string;
+  version?: string | null;
+  buildType?: string | null;
+}): string {
+  // Each part is clipped on its own, so a long title never pushes out the
+  // version; 150 + 40 + 20 bytes stays under a filesystem's 255.
+  const parts = [clipBytes(fileSegment(p.name), 150) || "app"];
+  const version = clipBytes(fileSegment(p.version ?? ""), 40);
+  if (version) parts.push(version);
+  const type = clipBytes(fileSegment(p.buildType ?? ""), 20);
+  if (type && type.toLowerCase() !== "release") parts.push(type);
+  return `${parts.join("-")}.apk`;
+}
+
+/** Whether a CDN URL names an `.apk` (the only kind saved under a new name). */
+export function isApkUrl(url: string): boolean {
+  try {
+    return /\.apk$/i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}

@@ -27,7 +27,48 @@ const UA = {
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
 };
 
-function run(ua: string, loc: { search?: string; hash?: string } = {}) {
+/** A download link the page renders with `data-name` (the named APK save). */
+interface FakeLink {
+  href: string;
+  textContent: string;
+  attrs: Record<string, string>;
+  getAttribute: (k: string) => string | null;
+  setAttribute: (k: string, v: string) => void;
+  removeAttribute: (k: string) => void;
+  listener?: (ev: unknown) => void;
+  addEventListener: (type: string, fn: (ev: unknown) => void) => void;
+}
+
+function fakeLink(href: string, name: string): FakeLink {
+  const l: FakeLink = {
+    href,
+    textContent: "APK 다운로드",
+    attrs: { "data-name": name },
+    getAttribute: (k) => l.attrs[k] ?? null,
+    setAttribute: (k, v) => {
+      l.attrs[k] = v;
+    },
+    removeAttribute: (k) => {
+      delete l.attrs[k];
+    },
+    addEventListener: (_t, fn) => {
+      l.listener = fn;
+    },
+  };
+  return l;
+}
+
+/** What the script saved through a hidden `<a download>`. */
+interface Saved {
+  href: string;
+  download: string;
+}
+
+function run(
+  ua: string,
+  loc: { search?: string; hash?: string } = {},
+  dl: { links?: FakeLink[]; fetch?: (url: string) => Promise<unknown> } = {},
+) {
   const ids = [
     "escape",
     "escape-open",
@@ -71,6 +112,33 @@ function run(ua: string, loc: { search?: string; hash?: string } = {}) {
     replace: (v: string) => nav.push(v),
   };
   const store = new Map<string, string>();
+  const saved: Saved[] = [];
+  const fetched: string[] = [];
+  const doc = {
+    getElementById: (i: string) => el[i],
+    querySelectorAll: (q: string) =>
+      q === "a[data-name]" ? (dl.links ?? []) : [],
+    createElement: () => {
+      const a = {
+        href: "",
+        download: "",
+        hidden: false,
+        click: () => saved.push({ href: a.href, download: a.download }),
+        remove: () => {},
+      };
+      return a;
+    },
+    body: { appendChild: () => {} },
+  };
+  // The real URL constructor, with the blob registry the page calls.
+  const fakeUrl = class extends URL {
+    static override createObjectURL = (b: Blob) => `blob:${b.size}:${b.type}`;
+    static override revokeObjectURL = () => {};
+  };
+  const fetchImpl = (url: string) => {
+    fetched.push(url);
+    return dl.fetch ? dl.fetch(url) : Promise.reject(new Error("no fetch"));
+  };
   // The page runs the script as an inline element; this is that, minus a DOM.
   // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call
   new Function(
@@ -78,18 +146,26 @@ function run(ua: string, loc: { search?: string; hash?: string } = {}) {
     "navigator",
     "location",
     "sessionStorage",
+    "fetch",
+    "URL",
+    "Blob",
+    "setTimeout",
     SHARE_PAGE_SCRIPT,
   )(
-    { getElementById: (i: string) => el[i] },
+    doc,
     { userAgent: ua, maxTouchPoints: ua.includes("iPhone") ? 5 : 0 },
     location,
     {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => store.set(k, v),
     },
+    fetchImpl,
+    fakeUrl,
+    Blob,
+    () => 0,
   );
   const shown = ids.filter((i) => !el[i]!.hidden);
-  return { el, nav, shown };
+  return { el, nav, shown, saved, fetched };
 }
 
 describe("share bridge script", () => {
@@ -149,6 +225,99 @@ describe("share bridge script", () => {
   });
 });
 
+describe("named APK download", () => {
+  const CDN = "https://d.yyt.life/apps/ca_1/0123/app-arm64-v8a-release.apk";
+  const click = (l: FakeLink) => {
+    let prevented = false;
+    l.listener!({
+      button: 0,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    return prevented;
+  };
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const body = (chunks: number[]) => {
+    let i = 0;
+    return {
+      ok: true,
+      headers: {
+        get: (h: string) =>
+          h === "content-length"
+            ? String(chunks.reduce((a, b) => a + b, 0))
+            : null,
+      },
+      body: {
+        getReader: () => ({
+          read: () =>
+            Promise.resolve(
+              i < chunks.length
+                ? { done: false, value: new Uint8Array(chunks[i++]!) }
+                : { done: true },
+            ),
+        }),
+      },
+    };
+  };
+
+  it("saves the CDN file as a blob under the page's name in Android Chrome", async () => {
+    const link = fakeLink(CDN, "삼국연대기-1.0.16.apk");
+    const r = run(
+      UA.chrome,
+      {},
+      {
+        links: [link],
+        fetch: () => Promise.resolve(body([3, 5])),
+      },
+    );
+    expect(click(link)).toBe(true);
+    expect(link.attrs["aria-busy"]).toBe("true");
+    // A second tap while it runs starts nothing.
+    expect(click(link)).toBe(true);
+    for (let i = 0; i < 10; i++) await flush();
+    expect(r.fetched).toEqual([CDN]);
+    expect(r.saved).toEqual([
+      {
+        href: "blob:8:application/vnd.android.package-archive",
+        download: "삼국연대기-1.0.16.apk",
+      },
+    ]);
+    expect(r.nav).toEqual([]);
+    expect(link.textContent).toBe("APK 다운로드");
+    expect(link.attrs["aria-busy"]).toBeUndefined();
+  });
+
+  it("falls back to the plain link when the fetch fails", async () => {
+    const link = fakeLink(CDN, "a.apk");
+    const r = run(
+      UA.chrome,
+      {},
+      {
+        links: [link],
+        fetch: () => Promise.resolve({ ok: false, status: 403 }),
+      },
+    );
+    expect(click(link)).toBe(true);
+    for (let i = 0; i < 10; i++) await flush();
+    expect(r.saved).toEqual([]);
+    expect(r.nav).toEqual([CDN]);
+  });
+
+  it("leaves the link alone in an in-app WebView, which cannot save a blob", () => {
+    for (const ua of [UA.slackWv, UA.kakaoAndroid, UA.lineAndroid]) {
+      const link = fakeLink(CDN, "a.apk");
+      const r = run(
+        ua,
+        { search: "?openExternalBrowser=1" },
+        { links: [link] },
+      );
+      expect(click(link)).toBe(false);
+      expect(r.fetched).toEqual([]);
+    }
+  });
+});
+
 describe("share page image (decision #11)", () => {
   const model = {
     title: "앱",
@@ -182,6 +351,26 @@ describe("share page image (decision #11)", () => {
       SHARE_PAGE_CSP.replace(
         "img-src data:",
         "img-src data: https://dev-d.yyt.life",
+      ),
+    );
+    const apk = renderSharePage(
+      {
+        ...model,
+        android: {
+          version: "1.0.16",
+          url: "https://dev-d.yyt.life/apps/a/b/app-arm64-v8a-release.apk",
+          filename: '삼국"연대기.apk',
+        },
+      },
+      "ko",
+    );
+    expect(apk.body).toContain(
+      'download="삼국&quot;연대기.apk" data-name="삼국&quot;연대기.apk"',
+    );
+    expect(apk.headers?.["content-security-policy"]).toBe(
+      SHARE_PAGE_CSP.replace(
+        "img-src data:; ",
+        "img-src data:; connect-src https://dev-d.yyt.life; ",
       ),
     );
     const plain = renderSharePage(model, "ko");

@@ -2,6 +2,7 @@ import { sha256Hex } from "@yyt/core";
 import { describe, expect, it } from "vitest";
 import { SHARE_PAGE_CSP } from "../src/share-page.js";
 import {
+  apkDownloadName,
   SHARE_LINK_ROWS_PER_APP,
   SHARE_LINKS_PER_APP,
 } from "../src/share-links.js";
@@ -112,7 +113,13 @@ describe("catalog share links", () => {
     const p = await page(h, token);
     expect(p.statusCode).toBe(200);
     expect(p.headers?.["content-type"]).toBe("text/html; charset=utf-8");
-    expect(p.headers?.["content-security-policy"]).toBe(SHARE_PAGE_CSP);
+    // The APK's CDN origin is the one fetch the page may make (named save).
+    expect(p.headers?.["content-security-policy"]).toBe(
+      SHARE_PAGE_CSP.replace(
+        "img-src data:; ",
+        "img-src data:; connect-src https://dev-d.yyt.life; ",
+      ),
+    );
     expect(p.headers?.["referrer-policy"]).toBe("no-referrer");
     expect(p.headers?.["cache-control"]).toBe("no-store");
     const html = p.body as string;
@@ -123,6 +130,10 @@ describe("catalog share links", () => {
     // the iOS ad-hoc build gets its itms-services link.
     expect(html).toContain(
       `href="https://dev-d.yyt.life/apps/${app.id}/u1/app-release.apk"`,
+    );
+    // Saved under the app's name, not the CDN's shared `app-release.apk`.
+    expect(html).toContain(
+      'download="myapp-1.2.3_4.apk" data-name="myapp-1.2.3_4.apk"',
     );
     expect(html).not.toContain("app.aab");
     expect(html).toContain("itms-services://?action=download-manifest");
@@ -307,6 +318,7 @@ describe("catalog share links", () => {
     const dbg = await mint({ buildKind: "android-debug" });
     const dbgHtml = (await page(h, tokenOf(dbg.url))).body as string;
     expect(dbgHtml).toContain(`/apps/${app.id}/dbg/app-debug.apk"`);
+    expect(dbgHtml).toMatch(/data-name="myapp-[^"]*-debug\.apk"/);
     // No text of its own: the app's name, as before.
     expect(dbgHtml).toContain(
       '<meta property="og:title" content="myapp 1.0.1+2">',
@@ -609,5 +621,41 @@ describe("catalog share links", () => {
       await twin(h, tokenOf(last)),
     );
     expect(shared).toMatchObject({ title: "myapp", summary: null });
+  });
+});
+
+describe("apkDownloadName", () => {
+  it("names the file after the app, version and a non-release build type", () => {
+    expect(apkDownloadName({ name: "삼국연대기", version: "1.0.16" })).toBe(
+      "삼국연대기-1.0.16.apk",
+    );
+    expect(
+      apkDownloadName({
+        name: "농지대장",
+        version: "2.1.3+12",
+        buildType: "debug",
+      }),
+    ).toBe("농지대장-2.1.3_12-debug.apk");
+    expect(
+      apkDownloadName({ name: "a", version: "1", buildType: "release" }),
+    ).toBe("a-1.apk");
+  });
+  it("strips path and control characters and never starts with a dot", () => {
+    expect(apkDownloadName({ name: "../x/y\u0000 z", version: null })).toBe(
+      "x_y_z.apk",
+    );
+    expect(apkDownloadName({ name: "///" })).toBe("app.apk");
+    expect(apkDownloadName({ name: ".hidden" })).toBe("hidden.apk");
+  });
+  it("caps the name by bytes and keeps the version and marks", () => {
+    const n = apkDownloadName({ name: "가".repeat(200), version: "1.0.0" });
+    expect(n).toBe(`${"가".repeat(50)}-1.0.0.apk`);
+    const wide = apkDownloadName({
+      name: "\u{1D401}".repeat(100),
+      version: "2",
+    });
+    expect(new TextEncoder().encode(wide).length).toBeLessThanOrEqual(255);
+    expect(wide.endsWith("-2.apk")).toBe(true);
+    expect(apkDownloadName({ name: "हिन्दी" })).toBe("हिन्दी.apk");
   });
 });
