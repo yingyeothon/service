@@ -300,7 +300,13 @@ describe("catalog share links", () => {
     expect(html).toContain("Android 릴리스 빌드");
     expect(html).toContain(`/apps/${app.id}/rel/app-release.apk"`);
     expect(html).not.toContain("app-debug.apk");
-    expect(html).not.toContain("itms-services");
+    // An Android link also offers an iPhone visitor the newest ad-hoc build
+    // (decision #13), never the newer release-testing one.
+    expect(html).toContain(`itms-services://?action=download-manifest`);
+    expect(html).toContain("iPhone/iPad에 설치 (1.0.1+2)");
+    expect(html).toContain(
+      "이 기기가 Ad-hoc 기기로 등록되어 있으면 설치할 수 있습니다",
+    );
     const twinRel = parse<{
       title: string;
       summary: string;
@@ -312,13 +318,18 @@ describe("catalog share links", () => {
       summary: "한 줄 소개\n두 번째 줄",
       buildKind: "android-release",
     });
-    // Only the chosen build: an older app recomputing "newest" lands on it.
-    expect(twinRel.artifacts.map((a) => a.id)).toEqual([`${app.id}_rel`]);
+    // Only the chosen build and the ad-hoc one: an older app recomputing
+    // "newest" per platform lands on them.
+    expect(twinRel.artifacts.map((a) => a.id)).toEqual([
+      `${app.id}_rel`,
+      `${app.id}_adhoc`,
+    ]);
 
     const dbg = await mint({ buildKind: "android-debug" });
     const dbgHtml = (await page(h, tokenOf(dbg.url))).body as string;
     expect(dbgHtml).toContain(`/apps/${app.id}/dbg/app-debug.apk"`);
     expect(dbgHtml).toMatch(/data-name="myapp-[^"]*-debug\.apk"/);
+    expect(dbgHtml).toContain("itms-services://");
     // No text of its own: the app's name, as before.
     expect(dbgHtml).toContain(
       '<meta property="og:title" content="myapp 1.0.1+2">',
@@ -328,7 +339,9 @@ describe("catalog share links", () => {
     const iosTwin = parse<{ artifacts: { id: string }[] }>(
       await twin(h, tokenOf(ios.url)),
     );
+    // An iOS link stays iOS only.
     expect(iosTwin.artifacts.map((a) => a.id)).toEqual([`${app.id}_adhoc`]);
+    expect((await page(h, tokenOf(ios.url))).body).not.toContain(".apk");
     expect((await page(h, tokenOf(ios.url))).body).toContain(
       "itms-services://",
     );
@@ -351,6 +364,44 @@ describe("catalog share links", () => {
     const empty = await page(h, tokenOf(parse<Link>(r).url));
     expect(empty.statusCode).toBe(200);
     expect(empty.body).toContain("아직 설치할 수 있는 빌드가 없습니다.");
+    // An Android link of an app without an ad-hoc build: Android only.
+    await h.catalog.insertArtifact({
+      id: `${other.id}_rel`,
+      appId: other.id,
+      platform: "android",
+      url: `https://dev-d.yyt.life/apps/${other.id}/rel/app-release.apk`,
+      tags: { version: "2.0.0+1", build_type: "release" },
+      createdAt: NOW_SEC + 6,
+    });
+    const otherRel = await create(h, owner, other.id, {
+      buildKind: "android-release",
+    });
+    const otherTwin = parse<{ artifacts: { id: string }[] }>(
+      await twin(h, tokenOf(parse<Link>(otherRel).url)),
+    );
+    expect(otherTwin.artifacts.map((a) => a.id)).toEqual([`${other.id}_rel`]);
+
+    // An Android link of an app with only an ad-hoc build: the heading has
+    // no version (it would be the iOS build's), the iOS button names it.
+    const iosOnly = await makeApp(h, owner, "iosonly");
+    await h.catalog.insertArtifact({
+      id: `${iosOnly.id}_adhoc`,
+      appId: iosOnly.id,
+      platform: "ios",
+      url: `https://dev-d.yyt.life/apps/${iosOnly.id}/adhoc/Runner.ipa`,
+      tags: { version: "3.0.0+1", distribution_method: "ad-hoc" },
+      createdAt: NOW_SEC + 7,
+    });
+    const iosOnlyRel = await create(h, owner, iosOnly.id, {
+      buildKind: "android-release",
+    });
+    const iosOnlyHtml = (await page(h, tokenOf(parse<Link>(iosOnlyRel).url)))
+      .body as string;
+    expect(iosOnlyHtml).toContain(
+      '<meta property="og:title" content="iosonly">',
+    );
+    expect(iosOnlyHtml).toContain("iPhone/iPad에 설치 (3.0.0+1)");
+    expect(iosOnlyHtml).toContain("아직 설치할 수 있는 빌드가 없습니다.");
 
     // The list shows the kind and title, never the summary or the token.
     const list = parse<{ links: (Link & { buildKind: string | null })[] }>(

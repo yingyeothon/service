@@ -32,7 +32,7 @@ export interface SharePageModel {
   title: string;
   /** The link's own summary, else a public listing's; `null` otherwise. */
   summary: string | null;
-  /** The one build kind a link grants (decision #10), shown beside the title. */
+  /** The build kind a link grants (decision #10; an Android kind also carries the ad-hoc iOS build, #13), shown beside the title. */
   buildKind?: ShareBuildKind | null;
   /** The app's preview image on the artifact CDN (decision #11). */
   image?: { url: string; width: number; height: number } | null;
@@ -82,7 +82,7 @@ const T = {
     installer: "콘솔 앱 받기(멤버 전용)",
     ios: "iPhone/iPad에 설치",
     iosHint:
-      "Ad-hoc 빌드라 등록된 기기에서만 설치됩니다. Safari에서 열어야 합니다.",
+      "이 기기가 Ad-hoc 기기로 등록되어 있으면 설치할 수 있습니다(새로 등록한 기기는 그 뒤에 올라온 빌드부터). Safari에서 열어야 합니다.",
     desktop:
       "휴대폰 카메라로 QR 코드를 찍어 휴대폰에서 여세요. 파일을 직접 받을 수도 있습니다.",
     noBuild: "아직 설치할 수 있는 빌드가 없습니다.",
@@ -122,7 +122,7 @@ const T = {
     installer: "Get the console app (members)",
     ios: "Install on iPhone/iPad",
     iosHint:
-      "An ad-hoc build installs only on registered devices, and only from Safari.",
+      "It installs if this device is registered for ad-hoc builds (a newly registered device, from the next build on). Open this page in Safari.",
     desktop:
       "Scan the QR code with your phone to open this page there, or download the files directly.",
     noBuild: "No installable build yet.",
@@ -307,7 +307,12 @@ export function renderSharePage(
   lang: ShareLang,
 ): HttpResult {
   const t = T[lang];
-  const version = m.android?.version ?? m.ios?.version ?? null;
+  // An Android link's heading names only its Android build: the iOS build
+  // it also carries (decision #13) shows its version on its own button.
+  const version =
+    m.buildKind === "android-debug" || m.buildKind === "android-release"
+      ? (m.android?.version ?? null)
+      : (m.android?.version ?? m.ios?.version ?? null);
   const heading = version ? `${m.title} ${version}` : m.title;
   const description =
     [...(m.summary?.split("\n")[0] ?? "")].slice(0, 200).join("") || t.install;
@@ -349,7 +354,13 @@ export function renderSharePage(
   }<p class="hint"><a href="${escapeHtml(m.installerUrl)}">${t.installer}</a></p></section>
 <section id="ios" hidden>${
     i
-      ? `<a class="btn" href="${escapeHtml(i.url)}">${t.ios}</a><p class="hint">${t.iosHint}</p>`
+      ? `<a class="btn" href="${escapeHtml(i.url)}">${t.ios}${
+          // The heading names the Android build's version on an Android
+          // link that also carries the iOS build (decision #13).
+          i.version && i.version !== version
+            ? ` (${escapeHtml(i.version)})`
+            : ""
+        }</a><p class="hint">${t.iosHint}</p>`
       : `<p>${t.noBuild}</p>`
   }</section>
 <section id="desktop"><p>${t.desktop}</p><div class="qr" role="img" aria-label="QR">${m.qrSvg}</div>${downloads}${

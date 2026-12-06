@@ -17,7 +17,8 @@ const shareLinkTitleMaxLength = 100;
 const shareLinkSummaryMaxLength = 2000;
 const shareLinkReasonMaxLength = 500;
 
-/// The one build a token link may grant (decision #10), in display order.
+/// A build kind a token link may grant (decision #10; an Android kind also
+/// carries the newest iOS ad-hoc build, #13), in display order.
 const shareBuildKindLabels = <String, String>{
   'android-release': 'Android release APK',
   'android-debug': 'Android debug APK',

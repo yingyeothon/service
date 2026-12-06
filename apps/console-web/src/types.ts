@@ -884,7 +884,7 @@ export interface CatalogListing {
 export const SHARE_LINK_DAYS = [1, 7, 30] as const;
 export type ShareLinkDays = (typeof SHARE_LINK_DAYS)[number];
 
-/** One build a token link may grant (docs/decisions.md *Catalog share links* #10). */
+/** A build kind a token link may grant (docs/decisions.md *Catalog share links* #10, #13). */
 export const SHARE_BUILD_KINDS = [
   "android-release",
   "android-debug",
@@ -896,7 +896,7 @@ export type ShareBuildKind = (typeof SHARE_BUILD_KINDS)[number];
 export interface ShareLink {
   id: string;
   label: string | null;
-  /** The one build the link grants; null = the newest of each platform. */
+  /** The build kind the link grants (an Android kind also the newest iOS ad-hoc build); null = the newest of each platform. */
   buildKind?: ShareBuildKind | null;
   /** The link's own title for recipients; null = the app name. */
   title?: string | null;

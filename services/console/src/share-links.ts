@@ -297,17 +297,14 @@ export function createShareLinkRoutes({
       stored !== null && kind === null
         ? Promise.resolve([] as PublicArtifact[])
         : kind
-          ? // The platform's newest builds: the kind is among them unless the
-            // app uploaded more than this many other builds since.
-            catalog
-              .listArtifacts(app.id, {
-                platform: kind === "ios-ad-hoc" ? "ios" : "android",
-                take: KIND_SCAN,
-              })
-              .then((rows) => {
-                const a = artifactOfKind(kind, rows.map(publicView));
-                return a ? [a] : [];
-              })
+          ? // An Android kind also carries the newest ad-hoc iOS build, for
+            // an iPhone visitor (decision #13); an iOS kind only its own.
+            Promise.all(
+              (kind === "ios-ad-hoc"
+                ? [kind]
+                : [kind, "ios-ad-hoc" as const]
+              ).map((k) => newestOfKind(app.id, k)),
+            ).then((found) => found.flatMap((a) => a ?? []))
           : catalog
               .newestArtifactsPerPlatform([app.id])
               .then((rows) => rows.map(publicView)),
@@ -329,6 +326,18 @@ export function createShareLinkRoutes({
       image: appImageView(cdnBaseUrl, app),
       artifacts,
     };
+  }
+
+  /**
+   * The newest artifact of `kind`: it is among the platform's newest builds
+   * unless the app uploaded more than `KIND_SCAN` other builds since.
+   */
+  async function newestOfKind(appId: string, kind: ShareBuildKind) {
+    const rows = await catalog.listArtifacts(appId, {
+      platform: kind === "ios-ad-hoc" ? "ios" : "android",
+      take: KIND_SCAN,
+    });
+    return artifactOfKind(kind, rows.map(publicView));
   }
 
   async function linkViews(rows: ShareLinkRow[]) {

@@ -229,6 +229,7 @@ yyt catalog listings [--q s] [--tag t] [--platform p] [--sort publishedAt|title]
 yyt catalog share create <app> [--days 1|7|30] [--label text]   # an expiring install page link; the URL is printed once
                         [--kind android-release|android-debug|ios-ad-hoc] [--title t] [--summary text|@file]
                         [--reason text]                          # --reason: a platform admin with no seat on the team
+                                                                 # an android-* kind also serves iPhones the newest ios-ad-hoc build
 yyt catalog share ls <app>                              # token links (live/expired/revoked) and the public link, if any
 yyt catalog share rm <app> <id>                         # revoke a token link
 yyt catalog share public <app>                          # the permanent link of a public listing

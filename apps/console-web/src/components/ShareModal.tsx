@@ -297,7 +297,8 @@ function ShareBody({
             </Title>
             <Text size="sm" c="dimmed">
               Anyone holding the link installs the newest build of each platform
-              — or only the build kind you pick — until it expires or is
+              — or only the build kind you pick; an Android kind also offers
+              iPhones the newest iOS ad-hoc build — until it expires or is
               revoked.
             </Text>
             {create.error && <Notice kind="error">{create.error}</Notice>}

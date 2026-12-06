@@ -30,7 +30,8 @@ type shareLink struct {
 	ExpiresAt int64   `json:"expiresAt"`
 	RevokedAt *int64  `json:"revokedAt"`
 	Live      bool    `json:"live"`
-	// The one build the link grants (nil: the newest of each platform) and
+	// The build kind the link grants (nil: the newest of each platform; an
+	// Android kind also serves the newest ios-ad-hoc build) and
 	// the link's own title for recipients (nil: the app name).
 	BuildKind *string `json:"buildKind,omitempty"`
 	Title     *string `json:"title,omitempty"`
@@ -188,7 +189,7 @@ func newCatalogShareCommand(a *App, appID appResolver) *cobra.Command {
 	}
 	create.Flags().IntVar(&days, "days", 7, "days until the link expires: 1, 7 or 30")
 	create.Flags().StringVar(&label, "label", "", "the team's own note (max 100 chars, never shown to a recipient)")
-	create.Flags().StringVar(&kind, "kind", "", "grant one build only: android-release, android-debug or ios-ad-hoc (default: the newest of each platform)")
+	create.Flags().StringVar(&kind, "kind", "", "grant one build kind: android-release, android-debug (each also serves an iPhone the newest ios-ad-hoc build) or ios-ad-hoc (default: the newest of each platform)")
 	create.Flags().StringVar(&title, "title", "", "the link's own title for recipients, one line, max 100 chars (default: the app name)")
 	create.Flags().StringVar(&summary, "summary", "", "the link's own summary on the install page, max 2000 chars, or @file")
 	create.Flags().StringVar(&reason, "reason", "", "why: required from a platform admin with no seat on the app's team (audited)")
