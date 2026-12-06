@@ -47,6 +47,8 @@ import type {
   AssetFile,
   AssetUploadGrant,
   CatalogApp,
+  CatalogPictureSlot,
+  StoreLinks,
   CatalogArtifact,
   CatalogArtifactCommit,
   CatalogCleanupResult,
@@ -139,6 +141,7 @@ import type {
   ListingListParams,
   PublicListing,
 } from "./types";
+import { fileSha256 } from "./lib/pushCampaign";
 
 /** How many 202 rounds a bundle or version delete repeats before giving up. */
 export const ASSET_DELETE_ROUNDS = 20;
@@ -969,8 +972,32 @@ export function createApiClient({
     catalogApp: (id: string) => get<CatalogApp>(`/catalog/apps/${enc(id)}`),
     updateCatalogApp: (
       id: string,
-      body: { name?: string; path?: string; description?: string | null },
+      body: {
+        name?: string;
+        path?: string;
+        description?: string | null;
+        /** Per key; `null` clears one, `storeLinks: null` all four. */
+        storeLinks?: Partial<StoreLinks> | null;
+      },
     ) => patch<CatalogApp>(`/catalog/apps/${enc(id)}`, body),
+    /** presign → browser PUT to S3 → commit; the app as it is after. */
+    async uploadCatalogPicture(
+      id: string,
+      slot: CatalogPictureSlot,
+      file: File,
+    ): Promise<CatalogApp> {
+      const sha256 = await fileSha256(file);
+      const grant = await post<CatalogUploadGrant>(
+        `/catalog/apps/${enc(id)}/${slot}`,
+        { size: file.size, sha256 },
+      );
+      await putToGrant(grant, file, slot);
+      return post<CatalogApp>(`/catalog/apps/${enc(id)}/${slot}/commit`, {
+        sha256,
+      });
+    },
+    deleteCatalogPicture: (id: string, slot: CatalogPictureSlot) =>
+      del(`/catalog/apps/${enc(id)}/${slot}`),
     deleteCatalogApp: (id: string) => del(`/catalog/apps/${enc(id)}`),
     catalogSettings: (id: string) =>
       get<CatalogSettings>(`/catalog/apps/${enc(id)}/settings`),

@@ -17,13 +17,14 @@ import {
   type TeamDb,
 } from "@yyt/console-db";
 import { defineRoute, json, type AnyRoute, type RouteContext } from "@yyt/http";
-import QRCode from "qrcode";
 import { z } from "zod";
 import { adminReason, requireSeatlessReason } from "./admin-reason.js";
 import { catalogTopicOf } from "./catalog-push.js";
 import { appImageView, artifactView } from "./catalog.js";
 import type { ConsoleIdentity } from "./identity.js";
 import { listingSummary } from "./listings.js";
+import { publicTitle } from "./store-links.js";
+import { pageQrSvg } from "./public-page.js";
 import type { ResourceHistory } from "./resources.js";
 import {
   renderSharePage,
@@ -73,15 +74,7 @@ export const shareLinkBody = z
     buildKind: z.enum(SHARE_BUILD_KINDS).optional(),
     // Blank reads as unset. Format characters (bidi overrides, zero-width)
     // are refused too: the title reaches messenger previews.
-    title: z
-      .string()
-      .trim()
-      .max(100)
-      .refine(
-        (s) => !/[\p{Cc}\p{Cf}]/u.test(s),
-        "no control or format characters",
-      )
-      .optional(),
+    title: publicTitle.optional(),
     summary: listingSummary.optional(),
     // Decision #12: required from a platform admin with no seat on the team.
     reason: adminReason.optional(),
@@ -528,11 +521,7 @@ export function createShareLinkRoutes({
               ? { version: ios.tags.version ?? null, url: ios.ios.installUrl }
               : null,
             installerUrl: `${web}/installer`,
-            qrSvg: await QRCode.toString(url, {
-              type: "svg",
-              margin: 1,
-              errorCorrectionLevel: "M",
-            }),
+            qrSvg: await pageQrSvg(url),
           },
           lang,
         );

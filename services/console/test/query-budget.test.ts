@@ -102,6 +102,44 @@ describe("query budget", () => {
     });
   });
 
+  it("the store link page reads the app, its listing or takedown, and one team name (decision #14)", async () => {
+    const h = harness();
+    const owner = await h.team("owner", "member", 9001);
+    await makeApp(h, owner, owner.prjId, "store");
+    const app = (await h.catalog.listApps({ projectId: owner.prjId }))[0]!;
+    h.clock.tick(1);
+    const w = await h.app(
+      ev("PATCH", `/catalog/apps/${app.id}`, {
+        headers: owner.cookie,
+        body: {
+          storeLinks: {
+            android:
+              "https://play.google.com/store/apps/details?id=com.example.a",
+          },
+        },
+      }),
+    );
+    expect(w.statusCode, w.body).toBe(200);
+    const calls = countCalls(h);
+    const r = await h.app(ev("GET", `/s/${app.id}`));
+    expect(r.statusCode).toBe(200);
+    // No session read: the route is anonymous.
+    expect(calls()).toEqual({
+      "catalog.findApp": 1,
+      "listings.findListing": 1,
+      "listings.findTakedown": 1,
+      "team.findTeamNamesByIds": 1,
+    });
+    // An app with no store address stops after the first read.
+    await makeApp(h, owner, owner.prjId, "bare");
+    const bare = (await h.catalog.listApps({ projectId: owner.prjId })).find(
+      (a) => a.name === "bare",
+    )!;
+    const miss = countCalls(h);
+    expect((await h.app(ev("GET", `/s/${bare.id}`))).statusCode).toBe(404);
+    expect(miss()).toEqual({ "catalog.findApp": 1 });
+  });
+
   it("an empty page looks nothing up", async () => {
     const h = harness();
     const owner = await h.team("owner", "member", 9001);

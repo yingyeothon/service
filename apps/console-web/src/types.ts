@@ -822,6 +822,30 @@ export interface CatalogApp extends ResourceCrumbs {
   description: string | null;
   createdAt: number;
   updatedAt: number;
+  /** The share card's preview image (decisions *Catalog share links* #11). */
+  image?: CatalogPicture | null;
+  /** The square icon the store link page shows (#14). */
+  icon?: CatalogPicture | null;
+  /** The store link's values (#14); `null` while all are empty. */
+  storeLinks?: StoreLinks | null;
+  /** The public store link page, `…/s/{id}`; `null` while no address is set. */
+  storeUrl?: string | null;
+}
+
+export interface CatalogPicture {
+  url: string;
+  sha256: string;
+  width: number;
+  height: number;
+}
+
+export type CatalogPictureSlot = "image" | "icon";
+
+export interface StoreLinks {
+  android: string | null;
+  ios: string | null;
+  title: string | null;
+  summary: string | null;
 }
 
 export interface CatalogSettings {

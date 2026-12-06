@@ -229,6 +229,44 @@ export function catalogContract(
     expect((await db.findApp("a1"))?.image).toEqual(image);
     expect(await db.updateApp("a1", { image: null }, 10)).toBe(true);
     expect((await db.findApp("a1"))?.image).toBeNull();
+    // The icon (decision #14): its own four columns, the image untouched.
+    expect(
+      await db.updateApp(
+        "a1",
+        { icon: { ...image, width: 512, height: 512 }, image },
+        11,
+      ),
+    ).toBe(true);
+    expect(await db.findApp("a1")).toMatchObject({
+      icon: { ...image, width: 512, height: 512 },
+      image,
+    });
+    expect(await db.updateApp("a1", { icon: null }, 12)).toBe(true);
+    expect(await db.findApp("a1")).toMatchObject({ icon: null, image });
+    // Store links: per key, absent keeps, null clears.
+    expect((await db.findApp("a1"))?.storeLinks).toEqual({
+      android: null,
+      ios: null,
+      title: null,
+      summary: null,
+    });
+    const play = "https://play.google.com/store/apps/details?id=x.y";
+    await db.updateApp(
+      "a1",
+      { storeLinks: { android: play, title: "T", summary: "S\nS" } },
+      13,
+    );
+    await db.updateApp(
+      "a1",
+      { storeLinks: { ios: "https://apps.apple.com/app/id1", title: null } },
+      14,
+    );
+    expect((await db.findApp("a1"))?.storeLinks).toEqual({
+      android: play,
+      ios: "https://apps.apple.com/app/id1",
+      title: null,
+      summary: "S\nS",
+    });
     await db.insertArtifact(art("f1", "a1"));
     expect(await db.deleteApp("a1")).toBe(true);
     expect(await db.deleteApp("a1")).toBe(false);

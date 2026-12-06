@@ -102,7 +102,11 @@ const team = createTeamDb(prisma, { newHistoryId: () => ulid() });
 const require = createRequire(
   path.join(root, "services", "console", "package.json"),
 );
-const { DeleteObjectCommand, S3Client } = require("@aws-sdk/client-s3");
+const {
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  S3Client,
+} = require("@aws-sdk/client-s3");
 const bucket = process.env.ARTIFACT_BUCKET ?? "";
 const s3 = bucket ? new S3Client({}) : null;
 // Redis is not touched: a hard-deleted `q` channel's ACL user is revoked by the
@@ -327,6 +331,20 @@ for (const id of map.delete) {
           }
           await catalog.deleteArtifact(a.id);
         }
+        // The app's public pictures (decisions share #11, #14) go with it.
+        if (s3)
+          for (const dir of ["images", "icons"]) {
+            const listed = await s3.send(
+              new ListObjectsV2Command({
+                Bucket: bucket,
+                Prefix: `apps/${app.id}/${dir}/`,
+              }),
+            );
+            for (const o of listed.Contents ?? [])
+              await s3.send(
+                new DeleteObjectCommand({ Bucket: bucket, Key: o.Key }),
+              );
+          }
         await catalog.deleteApp(app.id);
       },
     );

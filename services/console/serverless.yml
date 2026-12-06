@@ -612,7 +612,8 @@ resources:
   # The show gallery is the first anonymous, uncached, multi-query route
   # family here (`todo/24-show.md`), which is what makes this worth having.
   # The share bridge (`/i/{ref}`, `/catalog/share/{ref}`, decisions *Catalog
-  # share links*) joins it: anonymous, uncached, messenger previews included.
+  # share links*) joins it: anonymous, uncached, messenger previews included,
+  # and so does the store link page (`/s/{ref}`, `/catalog/store/{ref}`, #14).
   # Well above real organiser traffic.
   extensions:
     HttpApiStage:

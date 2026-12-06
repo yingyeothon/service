@@ -82,6 +82,7 @@ import { createCatalogRoutes } from "./catalog.js";
 import type { CatalogPushSchedule } from "./catalog-push.js";
 import { createListingRoutes } from "./listings.js";
 import { createShareLinkRoutes } from "./share-links.js";
+import { createStorePageRoutes } from "./store-page.js";
 import { createKvStoreRoutes, deleteChannelKvEntries } from "./kvstore.js";
 import {
   createLeaderboardRoutes,
@@ -1535,6 +1536,14 @@ export function createConsoleApp({
     cdnBaseUrl: cdn,
   });
 
+  const storePageRoutes = createStorePageRoutes({
+    catalog,
+    listings,
+    team,
+    baseUrl,
+    cdnBaseUrl: cdn,
+  });
+
   const catalogRoutes = createCatalogRoutes({
     catalog,
     listings,
@@ -1544,6 +1553,7 @@ export function createConsoleApp({
     history,
     artifacts,
     cdnBaseUrl: cdn,
+    baseUrl,
     clock,
     logger,
     audit,
@@ -1565,6 +1575,7 @@ export function createConsoleApp({
       ...catalogRoutes,
       ...listingRoutes,
       ...shareLinkRoutes,
+      ...storePageRoutes,
       ...assetRoutes,
       ...siteRoutes,
       ...kvStoreRoutes,

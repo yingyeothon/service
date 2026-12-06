@@ -19,6 +19,7 @@ import { defineRoute, json, type AnyRoute, type RouteContext } from "@yyt/http";
 import { z } from "zod";
 import { catalogTopicOf } from "./catalog-push.js";
 import { artifactView } from "./catalog.js";
+import { publicSummary } from "./store-links.js";
 import { requireRole, type ConsoleIdentity } from "./identity.js";
 import { listParams, searchQuery } from "./list-query.js";
 import type { ResourceHistory } from "./resources.js";
@@ -48,11 +49,8 @@ const listingTitle = z
   .min(1)
   .max(100)
   .refine((s) => !/\p{Cc}/u.test(s), "no control characters");
-export const listingSummary = z
-  .string()
-  .trim()
-  .max(2000)
-  .refine((s) => !/[^\P{Cc}\n\t]/u.test(s), "no control characters");
+/** Newlines and tabs only, at most 2000 (shared with share and store links). */
+export const listingSummary = publicSummary;
 const tag = z.string().regex(LISTING_TAG, "lowercase slug, 1-32 chars");
 const tags = z
   .array(tag)

@@ -34,6 +34,11 @@ type catalogApp struct {
 	CreatedBy   *string `json:"createdBy"`
 	CreatedAt   int64   `json:"createdAt"`
 	UpdatedAt   int64   `json:"updatedAt"`
+	// Decisions *Catalog share links* #11 and #14; absent from an older console.
+	Image      *appPicture `json:"image,omitempty"`
+	Icon       *appPicture `json:"icon,omitempty"`
+	StoreLinks *storeLinks `json:"storeLinks,omitempty"`
+	StoreURL   *string     `json:"storeUrl,omitempty"`
 }
 
 type catalogSettings struct {
@@ -224,13 +229,13 @@ func newCatalog(a *App) *cobra.Command {
 		if a.jsonOut {
 			return p().JSONValue(v)
 		}
-		return p().KV([][2]string{
+		return p().KV(append([][2]string{
 			{"id", v.ID}, {"name", v.Name}, {"path", v.Path},
 			{"project", crumb(v.TeamName, v.ProjectName)},
 			{"description", output.Str(v.Description)},
 			{"createdBy", output.Str(v.CreatedBy)},
 			{"created", output.Time(v.CreatedAt)}, {"updated", output.Time(v.UpdatedAt)},
-		})
+		}, appStorePairs(v)...))
 	}
 	printArtifact := func(v catalogArtifact) error {
 		if a.jsonOut {
@@ -308,7 +313,7 @@ func newCatalog(a *App) *cobra.Command {
 			Example: "  yyt catalog app create my-game --path life.yyt.my_game --project game\n" +
 				"  yyt catalog app create my-game --path life.yyt.my_game --project game --description \"Puzzle game\" --json",
 			Annotations: map[string]string{
-				OutputAnnotation: "key/value lines id name path project description createdBy created updated; --json: the app {id,name,path,description,teamId,teamName,projectId,projectName,createdBy,createdAt,updatedAt}",
+				OutputAnnotation: "key/value lines id name path project description createdBy created updated (+ storeUrl storeAndroid storeIos storeTitle icon when set); --json: the app {id,name,path,description,teamId,teamName,projectId,projectName,createdBy,createdAt,updatedAt,image,icon,storeLinks,storeUrl}",
 			},
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
@@ -342,7 +347,7 @@ func newCatalog(a *App) *cobra.Command {
 		Example: "  yyt catalog app get my-game\n" +
 			"  yyt catalog app get ca_0123abcd --json",
 		Annotations: map[string]string{
-			OutputAnnotation: "key/value lines id name path project description createdBy created updated; --json: the app {id,name,path,description,teamId,teamName,projectId,projectName,createdBy,createdAt,updatedAt}",
+			OutputAnnotation: "key/value lines id name path project description createdBy created updated (+ storeUrl storeAndroid storeIos storeTitle icon when set); --json: the app {id,name,path,description,teamId,teamName,projectId,projectName,createdBy,createdAt,updatedAt,image,icon,storeLinks,storeUrl}",
 		},
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -355,14 +360,17 @@ func newCatalog(a *App) *cobra.Command {
 	})
 	{
 		var name, path, description string
+		store := map[string]*string{}
 		update := &cobra.Command{
-			Use:   "update <app> [--name n] [--path p] [--description d]",
-			Short: "Update app fields; empty --description clears it",
+			Use:   "update <app> [--name n] [--path p] [--description d] [--store-android URL] [--store-ios URL] [--store-title t] [--store-summary s|@file]",
+			Short: "Update app fields and store links; an empty value clears --description and the --store-* fields",
 			Example: "  yyt catalog app update my-game --description \"Puzzle game\"\n" +
 				"  yyt catalog app update ca_0123abcd --name my-game-2 --json\n" +
-				"  yyt catalog app update my-game --description \"\"",
+				"  yyt catalog app update my-game --description \"\"\n" +
+				"  yyt catalog app update my-game --store-android https://play.google.com/store/apps/details?id=com.example.game --store-title \"My Game\" --store-summary @summary.txt\n" +
+				"  yyt catalog app update my-game --store-ios \"\"",
 			Annotations: map[string]string{
-				OutputAnnotation: "the updated app as key/value lines id name path project description createdBy created updated; --json: the app {id,name,path,description,teamId,teamName,projectId,projectName,createdBy,createdAt,updatedAt}",
+				OutputAnnotation: "the updated app as key/value lines id name path project description createdBy created updated (+ store lines when set); --json: the app {id,name,path,description,teamId,teamName,projectId,projectName,createdBy,createdAt,updatedAt,image,icon,storeLinks,storeUrl}",
 			},
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
@@ -374,8 +382,15 @@ func newCatalog(a *App) *cobra.Command {
 					body["path"] = path
 				}
 				nullableDesc(cmd, "description", description, body, "description")
+				links, err := storeLinksBody(cmd, store)
+				if err != nil {
+					return err
+				}
+				if links != nil {
+					body["storeLinks"] = links
+				}
 				if len(body) == 0 {
-					return errors.New("nothing to update: pass --name, --path and/or --description")
+					return errors.New("nothing to update: pass --name, --path, --description and/or a --store-* flag")
 				}
 				var v catalogApp
 				if err := appDo(cmd, true, http.MethodPatch, args[0], "", body, &v); err != nil {
@@ -387,7 +402,14 @@ func newCatalog(a *App) *cobra.Command {
 		update.Flags().StringVar(&name, "name", "", "new name (unique within the team)")
 		update.Flags().StringVar(&path, "path", "", "application id")
 		update.Flags().StringVar(&description, "description", "", "description (empty clears)")
+		for _, f := range storeLinkFlags {
+			store[f.flag] = update.Flags().String(f.flag, "", f.usage)
+		}
 		app.AddCommand(update)
+		app.AddCommand(
+			newCatalogPictureCommand(a, appID, "icon", "The app's square icon on its store link card", "a square PNG, 192–4096 px, up to 2 MB", printApp),
+			newCatalogPictureCommand(a, appID, "image", "The app's preview image on share cards", "a PNG, each side 200–4096 px, up to 2 MB; a 1024×500 store feature graphic fits", printApp),
+		)
 	}
 	app.AddCommand(&cobra.Command{
 		Use:     "delete <app>",
@@ -689,10 +711,30 @@ func newCatalog(a *App) *cobra.Command {
 	c.AddCommand(group(app), group(artifact), newCatalogDeploy(a), newCatalogBump(a))
 	c.AddCommand(newCatalogListingCommands(a, appID)...)
 	c.AddCommand(newCatalogShareCommand(a, appID))
+	c.AddCommand(newCatalogStoreCommand(a, appID))
 	return group(c)
 }
 
 type appResolver = idResolver
+
+// appStorePairs are the store link lines `app get` prints when there is one.
+func appStorePairs(v catalogApp) [][2]string {
+	var out [][2]string
+	if v.StoreURL != nil {
+		out = append(out, [2]string{"storeUrl", *v.StoreURL})
+	}
+	if l := v.StoreLinks; l != nil {
+		out = append(out,
+			[2]string{"storeAndroid", output.Str(l.Android)},
+			[2]string{"storeIos", output.Str(l.IOS)},
+			[2]string{"storeTitle", output.Str(l.Title)},
+		)
+	}
+	if v.Icon != nil {
+		out = append(out, [2]string{"icon", v.Icon.URL})
+	}
+	return out
+}
 
 func valOr[T any](p *T, def T) T {
 	if p == nil {

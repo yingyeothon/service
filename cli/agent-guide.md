@@ -167,6 +167,11 @@ yyt --profile dev catalog deploy --variant pro --no-create --version-code-offset
 # An expiring install link for testers (the URL is printed once).
 yyt --profile dev catalog share create my-game --days 7 --kind android-release
 
+# A store link page (a phone opens Google Play / the App Store) with its own card text and icon.
+yyt --profile dev catalog app update my-game --store-android 'https://play.google.com/store/apps/details?id=com.example.game' --store-title "My Game"
+yyt --profile dev catalog app icon set my-game icon-512.png
+yyt --profile dev catalog store my-game
+
 # List channels of the project and pick one id with jq.
 yyt --profile dev --team dooroo --project game channels ls --json | jq -r '.channels[] | select(.kind=="auth") | .id'
 

@@ -146,7 +146,7 @@ export function ShareButtons({ url, title }: { url: string; title: string }) {
 }
 
 /** QR of the link, rendered locally; `qrcode` loads only when one is shown. */
-function LinkQr({ url }: { url: string }) {
+export function LinkQr({ url }: { url: string }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -265,6 +265,24 @@ function ShareBody({
 
   return (
     <Stack gap="md">
+      {app.storeUrl && (
+        <Stack gap="xs">
+          <Title order={2} size="h4">
+            Store link
+          </Title>
+          <Text size="sm" c="dimmed">
+            Opens the app&apos;s Google Play or App Store page on a phone
+            (decided by the store addresses on the app page).
+          </Text>
+          <CopyField label="Store link" value={app.storeUrl} />
+          <ShareButtons
+            url={app.storeUrl}
+            title={app.storeLinks?.title ?? app.name}
+          />
+          <LinkQr url={app.storeUrl} />
+          <Divider />
+        </Stack>
+      )}
       <Stack gap="xs">
         <Title order={2} size="h4">
           Public link

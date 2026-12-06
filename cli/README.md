@@ -233,6 +233,11 @@ yyt catalog share create <app> [--days 1|7|30] [--label text]   # an expiring in
 yyt catalog share ls <app>                              # token links (live/expired/revoked) and the public link, if any
 yyt catalog share rm <app> <id>                         # revoke a token link
 yyt catalog share public <app>                          # the permanent link of a public listing
+yyt catalog app update <app> [--store-android URL] [--store-ios URL] [--store-title t] [--store-summary s|@file]
+                                                        # the store link page's addresses and card text; "" clears one
+yyt catalog app icon set <app> <file.png> | icon rm <app>   # the store link card's square icon (192–4096 px, ≤ 2 MB)
+yyt catalog app image set <app> <file.png> | image rm <app> # the share cards' preview image (each side 200–4096 px, ≤ 2 MB)
+yyt catalog store <app>                                 # the public store link page /s/{appId}: a phone goes to its store
 # A platform admin's list of every listing and its takedown/restore are console-web only (`/ui/listings` signed in as admin).
 ```
 

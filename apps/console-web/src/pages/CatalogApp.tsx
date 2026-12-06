@@ -28,6 +28,7 @@ import { ResourceDrawer, useDrawerForm } from "../components/ResourceDrawer";
 import { RowMenu } from "../components/RowMenu";
 import { Section } from "../components/Section";
 import { ShareModal } from "../components/ShareModal";
+import { StoreLinksSection } from "../components/StoreLinksSection";
 import { Badge, DropZone, Notice } from "../components/ui";
 import {
   apkDownloadName,
@@ -727,6 +728,11 @@ export function CatalogAppPage() {
         />
       </Section>
       <ListingSection app={a} canWrite={canWrite} />
+      <StoreLinksSection
+        app={a}
+        canWrite={canWrite}
+        onChange={(r) => app.set(r)}
+      />
       {canWrite && <CleanupSection app={a} onDone={() => artifacts.reload()} />}
       <ResourceDrawer
         opened={edit.opened}
@@ -744,7 +750,7 @@ export function CatalogAppPage() {
         danger={{
           label: "Delete app",
           description:
-            "Refused while the app has artifacts: delete them first. Its preview image goes with it.",
+            "Refused while the app has artifacts: delete them first. Its preview image and icon go with it.",
           onConfirm: remove,
           disabled: act.busy,
         }}

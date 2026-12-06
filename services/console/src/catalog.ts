@@ -37,8 +37,16 @@ import {
   appImagePrefix,
   appImageStagingKey,
   appImageUploadId,
+  APP_IMAGE_SLOTS,
+  type AppImageSlot,
   pngDimensions,
 } from "./app-image.js";
+import {
+  storeLinksBody,
+  storeLinksPatch,
+  storeLinksView,
+  storePageUrl,
+} from "./store-links.js";
 import { buildPreview, planDeletions } from "./catalog-cleanup.js";
 import { requireRole } from "./identity.js";
 import {
@@ -97,6 +105,8 @@ export const appPatchBody = z
     name: name.optional(),
     path: appPath.optional(),
     description: description.nullable().optional(),
+    // Decision #14: the store link page's addresses and text.
+    storeLinks: storeLinksBody.optional(),
   })
   .strict();
 export const appSettingsBody = z
@@ -270,17 +280,19 @@ export function validateUploadMetadata(
 
 export const APK_CONTENT_TYPE = "application/vnd.android.package-archive";
 
-/** The image as views show it: its CDN URL and what og:image needs. */
+/** A picture as views show it: its CDN URL and what og:image needs. */
 export function appImageView(
   cdnBaseUrl: string,
-  a: Pick<CatalogAppRow, "image">,
+  a: Partial<Pick<CatalogAppRow, AppImageSlot>>,
+  slot: AppImageSlot = "image",
 ) {
-  return a.image
+  const pic = a[slot];
+  return pic
     ? {
-        url: artifactUrl(cdnBaseUrl, a.image.key),
-        sha256: a.image.sha256,
-        width: a.image.width,
-        height: a.image.height,
+        url: artifactUrl(cdnBaseUrl, pic.key),
+        sha256: pic.sha256,
+        width: pic.width,
+        height: pic.height,
       }
     : null;
 }
@@ -353,6 +365,8 @@ export interface CatalogRoutesOptions {
   artifacts?: ArtifactStore;
   /** `https://dev-d.yyt.life` — public CDN in front of the artifact bucket. */
   cdnBaseUrl: string;
+  /** The console origin: the store link page's host (`storeUrl`). */
+  baseUrl: string;
   clock: Clock;
   logger: Logger;
   audit: (
@@ -385,6 +399,7 @@ export function createCatalogRoutes({
   history,
   artifacts,
   cdnBaseUrl,
+  baseUrl,
   clock,
   logger,
   audit,
@@ -397,14 +412,15 @@ export function createCatalogRoutes({
   const { teamAccess, projectAccess, projectResource, memberSeats } = access;
   const versions = createVersionLinker({ team, clock, logger });
 
-  /** Deletes the app's image objects except `keep`; failures are logged, not thrown. */
+  /** Deletes the app's `slot` objects except `keep`; failures are logged, not thrown. */
   async function pruneAppImages(
     appId: string,
+    slot: AppImageSlot,
     keep: (string | undefined)[],
   ): Promise<void> {
     try {
       const store = requireStore();
-      const stale = (await store.list(appImagePrefix(appId)))
+      const stale = (await store.list(appImagePrefix(appId, slot)))
         .map((o) => o.key)
         .filter((k) => !keep.includes(k));
       if (stale.length > 0) {
@@ -413,7 +429,7 @@ export function createCatalogRoutes({
           logger.warn("app image delete failed", { key: f.key, code: f.code });
       }
     } catch (e) {
-      logger.warn("app image prune failed", { appId, error: String(e) });
+      logger.warn("app image prune failed", { appId, slot, error: String(e) });
     }
   }
 
@@ -501,8 +517,8 @@ export function createCatalogRoutes({
     action:
       | "catalog.app.update"
       | "catalog.app.settings"
-      | "catalog.app.image"
-      | "catalog.app.image.delete",
+      | `catalog.app.${AppImageSlot}`
+      | `catalog.app.${AppImageSlot}.delete`,
   ): Promise<CatalogAppRow> {
     await catalog.updateApp(app.id, patch, nowSec(clock));
     await audit(actorId, action, app.id, { fields: Object.keys(patch) });
@@ -531,6 +547,10 @@ export function createCatalogRoutes({
       topic: topicOf(a.id),
       // The public preview image (decision *Catalog share links* #11).
       image: appImageView(cdnBaseUrl, a),
+      // The store link page (#14): its icon, values and URL.
+      icon: appImageView(cdnBaseUrl, a, "icon"),
+      storeLinks: storeLinksView(a.storeLinks),
+      storeUrl: storePageUrl(baseUrl, a),
       // Slack settings and retention stay behind /settings (members only).
     }));
   }
@@ -599,6 +619,108 @@ export function createCatalogRoutes({
   });
 
   // ---- routes --------------------------------------------------------------
+
+  /**
+   * Upload, commit and delete for one picture slot (decisions #11, #14).
+   * Presign straight to an app-scoped staging key, read it back at commit,
+   * copy it to its hash-named CDN key, keep the one just replaced.
+   */
+  function pictureRoutes(slot: AppImageSlot): AnyRoute[] {
+    const path = `/catalog/apps/{app}/${slot}`;
+    return [
+      defineRoute({
+        method: "POST",
+        path,
+        auth: true,
+        body: appImageBody,
+        handler: async (ctx) => {
+          const { row: app } = await appWith(ctx, true);
+          const store = requireStore();
+          // Staged under `uploads/` like an artifact: no row names it, so the
+          // daily sweep deletes it unless the commit copies it out first.
+          const key = appImageStagingKey(app.id, ctx.body.sha256, slot);
+          const url = await store.presignPut({
+            key,
+            contentLength: ctx.body.size,
+            contentType: APP_IMAGE_TYPE,
+            sha256: ctx.body.sha256,
+          });
+          return uploadGrant({
+            uploadId: appImageUploadId(app.id, ctx.body.sha256, slot),
+            key,
+            url,
+            contentType: APP_IMAGE_TYPE,
+            size: ctx.body.size,
+            expiresAt: nowSec(clock) + ARTIFACT_UPLOAD_URL_TTL_SEC,
+            sha256: ctx.body.sha256,
+          });
+        },
+      }),
+      defineRoute({
+        method: "POST",
+        path: `${path}/commit`,
+        auth: true,
+        body: appImageCommitBody,
+        handler: async (ctx) => {
+          const { id, row: app } = await appWith(ctx, true);
+          const store = requireStore();
+          const staged = appImageStagingKey(app.id, ctx.body.sha256, slot);
+          const head = await store.head(staged);
+          if (!head) throw new AppError("bad_request", `${slot} not uploaded`);
+          const refuse = async (message: string): Promise<never> => {
+            await store.delete(staged);
+            throw new AppError("bad_request", message);
+          };
+          if (head.contentLength > APP_IMAGE_MAX_BYTES)
+            return refuse(`${slot} is larger than 2 MB`);
+          const bytes = await store.readRange(
+            staged,
+            0,
+            head.contentLength - 1,
+          );
+          if (!bytes || sha256Hex(bytes) !== ctx.body.sha256)
+            return refuse(`${slot} does not match its sha256`);
+          const dims = pngDimensions(bytes, slot);
+          if ("error" in dims) return refuse(dims.error);
+          // The served object's headers are set here, not inherited from the
+          // staging PUT (rules/security.md, Public CDN assets).
+          const key = appImageKey(app.id, ctx.body.sha256, slot);
+          await store.copy(staged, key, {
+            contentType: APP_IMAGE_TYPE,
+            cacheControl: APP_IMAGE_CACHE_CONTROL,
+          });
+          await store.delete(staged);
+          const row = await applyAppPatch(
+            app,
+            { [slot]: { key, sha256: ctx.body.sha256, ...dims } },
+            id.subject,
+            `catalog.app.${slot}`,
+          );
+          // Keep the one just replaced (messenger cards already shared point
+          // at it) and drop anything older, so an app holds at most two.
+          await pruneAppImages(app.id, slot, [key, app[slot]?.key]);
+          return appView(row);
+        },
+      }),
+      {
+        method: "DELETE",
+        path,
+        auth: true,
+        handler: async (ctx) => {
+          const { id, row: app } = await appWith(ctx, true);
+          if (!app[slot]) return undefined;
+          await applyAppPatch(
+            app,
+            { [slot]: null },
+            id.subject,
+            `catalog.app.${slot}.delete`,
+          );
+          await pruneAppImages(app.id, slot, []);
+          return undefined;
+        },
+      },
+    ];
+  }
 
   return [
     // ---- apps --------------------------------------------------------------
@@ -778,6 +900,13 @@ export function createCatalogRoutes({
         if (ctx.body.path !== undefined) patch.path = ctx.body.path;
         if (ctx.body.description !== undefined)
           patch.description = ctx.body.description;
+        if (ctx.body.storeLinks !== undefined) {
+          const links = storeLinksPatch(app.storeLinks, ctx.body.storeLinks);
+          if (links) patch.storeLinks = links;
+        }
+        // Nothing changes (a sync pushing the same values): no write, no
+        // audit, no history (decision #14).
+        if (Object.keys(patch).length === 0) return appView(app);
         return appView(
           await applyAppPatch(app, patch, id.subject, "catalog.app.update"),
         );
@@ -795,8 +924,10 @@ export function createCatalogRoutes({
             "app has artifacts; delete them first",
           );
         await catalog.deleteApp(app.id);
-        // The images are public on the CDN: they go with their app.
-        if (artifacts) await pruneAppImages(app.id, []);
+        // The pictures are public on the CDN: they go with their app.
+        if (artifacts)
+          for (const slot of APP_IMAGE_SLOTS)
+            await pruneAppImages(app.id, slot, []);
         await audit(id.subject, "catalog.app.delete", app.id, {
           name: app.name,
         });
@@ -804,95 +935,8 @@ export function createCatalogRoutes({
         return undefined;
       },
     },
-    // ---- the app's preview image (decision #11) -------------------------------
-    defineRoute({
-      method: "POST",
-      path: "/catalog/apps/{app}/image",
-      auth: true,
-      body: appImageBody,
-      handler: async (ctx) => {
-        const { row: app } = await appWith(ctx, true);
-        const store = requireStore();
-        // Staged under `uploads/` like an artifact: no row names it, so the
-        // daily sweep deletes it unless the commit copies it out first.
-        const key = appImageStagingKey(app.id, ctx.body.sha256);
-        const url = await store.presignPut({
-          key,
-          contentLength: ctx.body.size,
-          contentType: APP_IMAGE_TYPE,
-          sha256: ctx.body.sha256,
-        });
-        return uploadGrant({
-          uploadId: appImageUploadId(app.id, ctx.body.sha256),
-          key,
-          url,
-          contentType: APP_IMAGE_TYPE,
-          size: ctx.body.size,
-          expiresAt: nowSec(clock) + ARTIFACT_UPLOAD_URL_TTL_SEC,
-          sha256: ctx.body.sha256,
-        });
-      },
-    }),
-    defineRoute({
-      method: "POST",
-      path: "/catalog/apps/{app}/image/commit",
-      auth: true,
-      body: appImageCommitBody,
-      handler: async (ctx) => {
-        const { id, row: app } = await appWith(ctx, true);
-        const store = requireStore();
-        const staged = appImageStagingKey(app.id, ctx.body.sha256);
-        const head = await store.head(staged);
-        if (!head) throw new AppError("bad_request", "image not uploaded");
-        const refuse = async (message: string): Promise<never> => {
-          await store.delete(staged);
-          throw new AppError("bad_request", message);
-        };
-        if (head.contentLength > APP_IMAGE_MAX_BYTES)
-          return refuse("image is larger than 2 MB");
-        const bytes = await store.readRange(staged, 0, head.contentLength - 1);
-        if (!bytes || sha256Hex(bytes) !== ctx.body.sha256)
-          return refuse("image does not match its sha256");
-        const dims = pngDimensions(bytes);
-        if ("error" in dims) return refuse(dims.error);
-        // The served object's headers are set here, not inherited from the
-        // staging PUT (rules/security.md, Public CDN assets).
-        const key = appImageKey(app.id, ctx.body.sha256);
-        await store.copy(staged, key, {
-          contentType: APP_IMAGE_TYPE,
-          cacheControl: APP_IMAGE_CACHE_CONTROL,
-        });
-        await store.delete(staged);
-        const image = { key, sha256: ctx.body.sha256, ...dims };
-        const row = await applyAppPatch(
-          app,
-          { image },
-          id.subject,
-          "catalog.app.image",
-        );
-        // Keep the image just replaced (messenger cards already shared point
-        // at it) and drop anything older, so an app holds at most two.
-        await pruneAppImages(app.id, [key, app.image?.key]);
-        return appView(row);
-      },
-    }),
-    {
-      method: "DELETE",
-      path: "/catalog/apps/{app}/image",
-      auth: true,
-      handler: async (ctx) => {
-        const { id, row: app } = await appWith(ctx, true);
-        if (!app.image) return undefined;
-        await applyAppPatch(
-          app,
-          { image: null },
-          id.subject,
-          "catalog.app.image.delete",
-        );
-        await pruneAppImages(app.id, []);
-        return undefined;
-      },
-    },
+    // ---- the app's preview image (#11) and icon (#14): one pipeline --------
+    ...APP_IMAGE_SLOTS.flatMap((slot) => pictureRoutes(slot)),
     {
       method: "GET",
       path: "/catalog/apps/{app}/settings",

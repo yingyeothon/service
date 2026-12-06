@@ -32,6 +32,8 @@ const mockApi = {
   addCatalogListingViewer: vi.fn(),
   removeCatalogListingViewer: vi.fn(),
   shareLinks: vi.fn(),
+  uploadCatalogPicture: vi.fn(),
+  deleteCatalogPicture: vi.fn(),
 } as unknown as ApiClient;
 
 class MockApiError extends Error {
@@ -82,8 +84,8 @@ const ARTIFACTS: CatalogArtifact[] = [
   },
 ];
 
-function open() {
-  vi.mocked(mockApi.catalogApp).mockResolvedValue(APP);
+function open(app: CatalogApp = APP) {
+  vi.mocked(mockApi.catalogApp).mockResolvedValue(app);
   vi.mocked(mockApi.catalogArtifacts).mockResolvedValue(ARTIFACTS);
   return mount(
     <Routes>
@@ -768,5 +770,92 @@ describe("CatalogAppPage", () => {
     expect(screen.queryByRole("button", { name: "Run cleanup" })).toBeNull();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
     expect(mockApi.catalogSettings).not.toHaveBeenCalled();
+  });
+
+  it("edits the store links with only the changed keys and shows the page link", async () => {
+    const play = "https://play.google.com/store/apps/details?id=com.example.g";
+    const withLinks: CatalogApp = {
+      ...APP,
+      storeLinks: { android: play, ios: null, title: "Game", summary: null },
+      storeUrl: "https://console.example/s/ca_1",
+      icon: null,
+    };
+    vi.mocked(mockApi.updateCatalogApp).mockResolvedValue({
+      ...withLinks,
+      storeLinks: {
+        android: play,
+        ios: "https://apps.apple.com/app/id1",
+        title: null,
+        summary: null,
+      },
+    });
+    open(withLinks);
+    expect(await screen.findByText(play)).toBeInTheDocument();
+    expect(
+      screen.getByText("https://console.example/s/ca_1"),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Edit store links" }),
+    );
+    const drawer = await screen.findByRole("dialog", {
+      name: "Edit store links",
+    });
+    await userEvent.type(
+      within(drawer).getByRole("textbox", { name: /App Store/ }),
+      "https://apps.apple.com/app/id1",
+    );
+    await userEvent.clear(
+      within(drawer).getByRole("textbox", { name: /Title/ }),
+    );
+    await userEvent.click(within(drawer).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mockApi.updateCatalogApp).toHaveBeenCalledWith("ca_1", {
+        storeLinks: { ios: "https://apps.apple.com/app/id1", title: null },
+      }),
+    );
+    expect(
+      await screen.findByText("https://apps.apple.com/app/id1"),
+    ).toBeInTheDocument();
+  });
+
+  it("offers the store link in the Share dialog only when it exists, and hides store verbs from readers", async () => {
+    vi.mocked(mockApi.shareLinks).mockResolvedValue({
+      links: [],
+      publicUrl: null,
+      limit: 20,
+    });
+    const view = open();
+    expect(
+      await screen.findByText(
+        "No page yet: set a Google Play or App Store address.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Share" }));
+    let dialog = await screen.findByRole("dialog", { name: "Share my-game" });
+    expect(
+      within(dialog).queryByRole("heading", { name: "Store link" }),
+    ).toBeNull();
+    view.unmount();
+
+    vi.mocked(mockApi.team).mockResolvedValue({ ...TEAM, role: "pending" });
+    open({
+      ...APP,
+      storeUrl: "https://console.example/s/ca_1",
+      storeLinks: {
+        android: null,
+        ios: "https://apps.apple.com/app/id1",
+        title: null,
+        summary: null,
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Share" }));
+    dialog = await screen.findByRole("dialog", { name: "Share my-game" });
+    expect(
+      within(dialog).getByRole("heading", { name: "Store link" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit store links" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Upload icon" })).toBeNull();
   });
 });

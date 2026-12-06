@@ -1,20 +1,30 @@
-import { createHash } from "node:crypto";
 import type { ShareBuildKind } from "@yyt/console-db";
 import type { HttpResult } from "@yyt/http";
+import {
+  PAGE_HEADERS,
+  PAGE_TEXT,
+  copyControls,
+  escapeHtml,
+  escapeSection,
+  pageCsp,
+  pageScript,
+  pageShell,
+  renderUnavailable,
+  type PageImage,
+  type ShareLang,
+} from "./public-page.js";
 
 /*
  * The install bridge (docs/decisions.md *Catalog share links and install
  * bridge* #5): one server-rendered page per share link, so a messenger's
  * preview reads per-link Open Graph tags and a tap inside an in-app browser
  * can be steered out to a browser that is allowed to install. Rendering is
- * pure; `share-links.ts` resolves what the link grants.
- *
- * The page carries no inline handler and no `style` attribute: one script
- * and one style element, both pinned by hash in the page's own CSP (the
- * console distribution's API behavior adds none).
+ * pure; `share-links.ts` resolves what the link grants. The shell, the style,
+ * the escapes and the copy button are `public-page.ts`'s, shared with the
+ * store link page.
  */
 
-export type ShareLang = "ko" | "en";
+export { escapeHtml, shareLang, type ShareLang } from "./public-page.js";
 
 export interface SharePageBuild {
   version: string | null;
@@ -35,7 +45,7 @@ export interface SharePageModel {
   /** The build kind a link grants (decision #10; an Android kind also carries the ad-hoc iOS build, #13), shown beside the title. */
   buildKind?: ShareBuildKind | null;
   /** The app's preview image on the artifact CDN (decision #11). */
-  image?: { url: string; width: number; height: number } | null;
+  image?: PageImage | null;
   teamName: string | null;
   /** Epoch seconds; `null` for a public link. */
   expiresAt: number | null;
@@ -53,19 +63,11 @@ export interface SharePageModel {
 
 const T = {
   ko: {
-    unavailableTitle: "링크를 사용할 수 없습니다",
-    unavailableBody:
-      "만료되었거나 폐기된 링크이거나, 공개되지 않은 앱입니다. 링크를 보낸 사람에게 새 링크를 요청하세요.",
+    ...PAGE_TEXT.ko,
     install: "설치하기",
-    by: "팀",
     expires: "링크 만료",
     escapeLead:
       "메신저 안의 브라우저에서는 설치가 막힐 수 있습니다. 기본 브라우저로 열어 주세요.",
-    escapeOpen: "외부 브라우저로 열기",
-    escapeIos:
-      "Safari에서 열어 주세요: 화면의 공유(또는 ⋯) 메뉴에서 “Safari로 열기”를 누르거나, 링크를 복사해 Safari에 붙여 넣으세요.",
-    copy: "링크 복사",
-    copied: "복사했습니다",
     apk: "APK 다운로드",
     viaConsole: "잉여톤 콘솔 앱으로 설치",
     viaConsoleHint:
@@ -93,19 +95,11 @@ const T = {
     },
   },
   en: {
-    unavailableTitle: "This link is not available",
-    unavailableBody:
-      "The link expired or was revoked, or the app is not public. Ask the sender for a new link.",
+    ...PAGE_TEXT.en,
     install: "Install",
-    by: "Team",
     expires: "Link expires",
     escapeLead:
       "The browser inside this messenger may block installs. Open the page in your default browser.",
-    escapeOpen: "Open in browser",
-    escapeIos:
-      "Open this page in Safari: use the share (or ⋯) menu and choose “Open in Safari”, or copy the link into Safari.",
-    copy: "Copy link",
-    copied: "Copied",
     apk: "Download APK",
     viaConsole: "Install with the console app",
     viaConsoleHint:
@@ -134,63 +128,9 @@ const T = {
   },
 } as const;
 
-/** `en` when the first `Accept-Language` tag is English; Korean otherwise. */
-export function shareLang(acceptLanguage: string | undefined): ShareLang {
-  const first = (acceptLanguage ?? "").split(",")[0]?.trim().toLowerCase();
-  return first?.startsWith("en") ? "en" : "ko";
-}
-
-export function escapeHtml(s: string): string {
-  return s.replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ]!,
-  );
-}
-
-/** JSON inside `<script type="application/json">`: no `<` can end the element. */
-function scriptJson(v: unknown): string {
-  return JSON.stringify(v)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
-}
-
-const STYLE = `:root{color-scheme:light dark;--fg:#1d1d1f;--mut:#6b6b70;--bg:#fff;--box:#f4f4f6;--acc:#2f6fed}
-@media (prefers-color-scheme:dark){:root{--fg:#ececf0;--mut:#a0a0a8;--bg:#121214;--box:#1e1e22;--acc:#3567d6}}
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:var(--fg);background:var(--bg)}
-main{max-width:34rem;margin:0 auto;padding:1.5rem 1rem 3rem}h1{font-size:1.5rem;margin:0 0 .25rem;overflow-wrap:anywhere}
-.meta{color:var(--mut);font-size:.875rem;margin:0 0 1rem}.sum{white-space:pre-line;margin:0 0 1rem;overflow-wrap:anywhere}
-section{background:var(--box);border-radius:12px;padding:1rem;margin:0 0 1rem}section p{margin:.25rem 0 .75rem}
-.btn{display:block;width:100%;text-align:center;padding:.8rem 1rem;border-radius:10px;border:0;font:inherit;font-weight:600;text-decoration:none;cursor:pointer;margin:.5rem 0;background:var(--acc);color:#fff}
-.btn.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}.hint{color:var(--mut);font-size:.875rem}
-a{color:var(--acc)}ol{padding-left:1.25rem;margin:.5rem 0}li{margin:.25rem 0}details summary{cursor:pointer;color:var(--acc)}
-.qr{display:flex;justify-content:center;margin:.5rem 0}.qr svg{width:200px;height:200px;background:#fff;padding:8px;border-radius:8px}
-input{width:100%;font:inherit;padding:.5rem;border-radius:8px;border:1px solid var(--mut);background:var(--bg);color:var(--fg)}
-[hidden]{display:none!important}.hero{display:block;max-width:100%;max-height:40vh;width:auto;height:auto;object-fit:contain;border-radius:12px;margin:0 auto 1rem;background:var(--box)}`;
-
-// Runs once on load. Every target URL is built from the page data, never
-// from `location`, so a crafted query cannot steer it.
-const SCRIPT = `(function(){var d=JSON.parse(document.getElementById("d").textContent);
-var ua=navigator.userAgent||"";var $=function(i){return document.getElementById(i)};
-var show=function(i){var e=$(i);if(e)e.hidden=false};
-var android=/Android/i.test(ua);
-var ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
-var kakao=/KAKAOTALK/i.test(ua);var line=/ Line\\//.test(ua);
-var wv=android&&/; wv\\)/.test(ua);
-var iosApp=ios&&(kakao||line||!/Safari\\//.test(ua)||/CriOS|FxiOS|EdgiOS/.test(ua));
-var u=new URL(d.pageUrl);var hostPath=u.host+u.pathname;
-var esc=$("escape-open");
-if(kakao){esc.href="kakaotalk://web/openExternal?url="+encodeURIComponent(d.pageUrl);show("escape");show("escape-open");
- try{if(!sessionStorage.getItem("yyt-esc")){sessionStorage.setItem("yyt-esc","1");location.href=esc.href}}catch(e){}}
-else if(line){var lu=d.pageUrl+(d.pageUrl.indexOf("?")<0?"?":"&")+"openExternalBrowser=1";esc.href=lu;show("escape");show("escape-open");
- if(location.search.indexOf("openExternalBrowser")<0)location.replace(lu)}
-else if(wv){esc.href="intent://"+hostPath+"#Intent;scheme=https;package=com.android.chrome;end";show("escape");show("escape-open")}
-if(iosApp){show("escape");show("escape-ios")}
-if(android||ios)$("desktop").hidden=true;
-if(android){show("android");var c=$("via-console");if(c)c.href="intent://"+hostPath+"#Intent;scheme=yytconsole;package=life.yyt.console;S.browser_fallback_url="+encodeURIComponent(d.pageUrl+"?noapp=1")+";end";
+// The bridge's own part: the platform sections and the named APK save.
+const SCRIPT =
+  pageScript(`if(android){show("android");var c=$("via-console");if(c)c.href="intent://"+hostPath+"#Intent;scheme=yytconsole;package=life.yyt.console;S.browser_fallback_url="+encodeURIComponent(d.pageUrl+"?noapp=1")+";end";
  if(/[?&]noapp=1/.test(location.search))show("noapp")}
 else if(ios){show("ios")}
 var dl=document.querySelectorAll("a[data-name]");
@@ -209,84 +149,8 @@ Array.prototype.forEach.call(dl,function(el){el.addEventListener("click",functio
   var t=document.createElement("a");t.href=u;t.download=el.getAttribute("data-name");t.hidden=true;
   document.body.appendChild(t);t.click();t.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)
  }).catch(function(){location.href=href}).then(function(){el.textContent=label;el.removeAttribute("aria-busy")})})});
-var cp=$("copy");cp.addEventListener("click",function(){var done=function(){cp.textContent=d.copied};
- if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(d.pageUrl).then(done,function(){show("link");$("link").select()})}
- else{show("link");$("link").select()}});
-})();`;
-
-const sha = (s: string) =>
-  `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
-/**
- * The page's CSP; an app image adds its CDN origin (only that origin) to
- * `img-src`, an APK its CDN origin to `connect-src` (the named-download fetch).
- */
-function csp(imageOrigin?: string, apkOrigin?: string): string {
-  return [
-    "default-src 'none'",
-    `script-src ${sha(SCRIPT)}`,
-    `style-src ${sha(STYLE)}`,
-    `img-src data:${imageOrigin ? ` ${imageOrigin}` : ""}`,
-    ...(apkOrigin ? [`connect-src ${apkOrigin}`] : []),
-    "base-uri 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'none'",
-  ].join("; ");
-}
-const CSP = csp();
-
-const HEADERS = {
-  "content-type": "text/html; charset=utf-8",
-  "cache-control": "no-store",
-  "content-security-policy": CSP,
-  "referrer-policy": "no-referrer",
-  "x-content-type-options": "nosniff",
-  "x-frame-options": "DENY",
-  "x-robots-tag": "noindex",
-};
-
-function shell(
-  lang: ShareLang,
-  head: {
-    title: string;
-    description: string;
-    url: string | null;
-    image?: { url: string; width: number; height: number } | null;
-  },
-  body: string,
-  data: unknown,
-): string {
-  const og = [
-    `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="yyt">`,
-    `<meta property="og:title" content="${escapeHtml(head.title)}">`,
-    `<meta property="og:description" content="${escapeHtml(head.description)}">`,
-    head.url
-      ? `<meta property="og:url" content="${escapeHtml(head.url)}">`
-      : "",
-    ...(head.image
-      ? [
-          `<meta property="og:image" content="${escapeHtml(head.image.url)}">`,
-          `<meta property="og:image:width" content="${head.image.width}">`,
-          `<meta property="og:image:height" content="${head.image.height}">`,
-          `<meta property="og:image:alt" content="${escapeHtml(head.title)}">`,
-          `<meta name="twitter:image" content="${escapeHtml(head.image.url)}">`,
-        ]
-      : []),
-    // A wide image (a store feature graphic) gets the large card.
-    `<meta name="twitter:card" content="${
-      head.image && head.image.width > head.image.height
-        ? "summary_large_image"
-        : "summary"
-    }">`,
-    `<meta name="twitter:title" content="${escapeHtml(head.title)}">`,
-    `<meta name="twitter:description" content="${escapeHtml(head.description)}">`,
-  ].join("");
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>${escapeHtml(head.title)}</title><meta name="description" content="${escapeHtml(head.description)}">${og}<style>${STYLE}</style></head><body><main>${body}</main>${
-    data === undefined
-      ? ""
-      : `<script type="application/json" id="d">${scriptJson(data)}</script><script>${SCRIPT}</script>`
-  }</body></html>`;
-}
+`);
+const CSP = pageCsp(SCRIPT);
 
 function date(sec: number, lang: ShareLang): string {
   const d = new Date(sec * 1000);
@@ -344,7 +208,7 @@ export function renderSharePage(
   }<h1>${escapeHtml(heading)}</h1>${meta ? `<p class="meta">${meta}</p>` : ""}${
     m.summary ? `<p class="sum">${escapeHtml(m.summary)}</p>` : ""
   }
-<section id="escape" hidden><p>${t.escapeLead}</p><a id="escape-open" class="btn" href="#" hidden>${t.escapeOpen}</a><p id="escape-ios" class="hint" hidden>${t.escapeIos}</p></section>
+${escapeSection(lang, t.escapeLead)}
 <section id="android" hidden>${
     a
       ? `<p id="noapp" class="hint" hidden>${t.noConsoleApp}</p>${downloads}<a id="via-console" class="btn alt" href="#">${t.viaConsole}</a><p class="hint">${t.viaConsoleHint}</p><details><summary>${t.stepsTitle}</summary><ol>${t.steps
@@ -366,19 +230,20 @@ export function renderSharePage(
 <section id="desktop"><p>${t.desktop}</p><div class="qr" role="img" aria-label="QR">${m.qrSvg}</div>${downloads}${
     !a && !i ? `<p>${t.noBuild}</p>` : ""
   }</section>
-<button id="copy" class="btn alt" type="button" aria-live="polite">${t.copy}</button><input id="link" readonly value="${escapeHtml(m.pageUrl)}" hidden>`;
+${copyControls(lang, m.pageUrl)}`;
   // Desktop is visible without JavaScript; the script hides it on a phone.
-  const html = shell(
+  const html = pageShell(
     lang,
     { title: heading, description, url: m.pageUrl, image },
     body,
-    { pageUrl: m.pageUrl, copied: t.copied },
+    { script: SCRIPT, data: { pageUrl: m.pageUrl, copied: t.copied } },
   );
   return {
     statusCode: 200,
     headers: {
-      ...HEADERS,
-      "content-security-policy": csp(
+      ...PAGE_HEADERS,
+      "content-security-policy": pageCsp(
+        SCRIPT,
         image ? new URL(image.url).origin : undefined,
         a?.filename ? new URL(a.url).origin : undefined,
       ),
@@ -388,16 +253,7 @@ export function renderSharePage(
 }
 
 /** One page for every link that does not resolve, whatever the reason. */
-export function renderShareUnavailable(lang: ShareLang): HttpResult {
-  const t = T[lang];
-  const html = shell(
-    lang,
-    { title: t.unavailableTitle, description: t.unavailableBody, url: null },
-    `<h1>${t.unavailableTitle}</h1><p>${t.unavailableBody}</p>`,
-    undefined,
-  );
-  return { statusCode: 404, headers: { ...HEADERS }, body: html };
-}
+export const renderShareUnavailable = renderUnavailable;
 
 export const SHARE_PAGE_CSP = CSP;
 /** The bridge script, exported for the user-agent tests. */

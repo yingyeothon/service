@@ -87,7 +87,21 @@ export interface CatalogAppRow {
   updatedAt: number;
   /** The public preview image (decision *Catalog share links* #11), or none. */
   image: CatalogAppImage | null;
+  /** The square app icon (decision #14), or none. */
+  icon: CatalogAppImage | null;
+  /** The store link's values (decision #14); each key `null` when unset. */
+  storeLinks: CatalogAppStoreLinks;
 }
+
+/** Decision #14: the store pages `/s/{appId}` sends a visitor to, and its text. */
+export interface CatalogAppStoreLinks {
+  android: string | null;
+  ios: string | null;
+  title: string | null;
+  summary: string | null;
+}
+
+export const STORE_LINK_KEYS = ["android", "ios", "title", "summary"] as const;
 
 export interface CatalogAppImage {
   /** CDN object key, `apps/{appId}/images/{sha256}.png`. */
@@ -119,6 +133,10 @@ export interface CatalogAppPatch {
   keepRecentVersions?: number;
   /** `null` clears the image. */
   image?: CatalogAppImage | null;
+  /** `null` clears the icon. */
+  icon?: CatalogAppImage | null;
+  /** Per key: absent keeps, `null` clears. */
+  storeLinks?: Partial<CatalogAppStoreLinks>;
 }
 
 export interface CatalogArtifactRow {
@@ -294,6 +312,18 @@ function parseTags(json: string): Record<string, string> {
   return {};
 }
 
+/** All four columns or none: a commit writes them together. */
+function imageOf(
+  key: string | null,
+  sha256: string | null,
+  width: number | null,
+  height: number | null,
+): CatalogAppImage | null {
+  return key && sha256 && width && height
+    ? { key, sha256, width, height }
+    : null;
+}
+
 export function createCatalogDb(prisma: PrismaClient): CatalogDb {
   const toApp = (r: {
     id: string;
@@ -313,6 +343,14 @@ export function createCatalogDb(prisma: PrismaClient): CatalogDb {
     image_sha256: string | null;
     image_width: number | null;
     image_height: number | null;
+    store_android_url: string | null;
+    store_ios_url: string | null;
+    store_title: string | null;
+    store_summary: string | null;
+    icon_key: string | null;
+    icon_sha256: string | null;
+    icon_width: number | null;
+    icon_height: number | null;
   }): CatalogAppRow => ({
     id: r.id,
     name: r.name,
@@ -328,15 +366,14 @@ export function createCatalogDb(prisma: PrismaClient): CatalogDb {
     createdAt: num(r.created_at),
     updatedAt: num(r.updated_at),
     // All four or none: the commit writes them together.
-    image:
-      r.image_key && r.image_sha256 && r.image_width && r.image_height
-        ? {
-            key: r.image_key,
-            sha256: r.image_sha256,
-            width: r.image_width,
-            height: r.image_height,
-          }
-        : null,
+    image: imageOf(r.image_key, r.image_sha256, r.image_width, r.image_height),
+    icon: imageOf(r.icon_key, r.icon_sha256, r.icon_width, r.icon_height),
+    storeLinks: {
+      android: r.store_android_url,
+      ios: r.store_ios_url,
+      title: r.store_title,
+      summary: r.store_summary,
+    },
   });
   const toArtifact = (r: {
     id: string;
@@ -457,12 +494,19 @@ export function createCatalogDb(prisma: PrismaClient): CatalogDb {
           data.message_template = patch.messageTemplate;
         if (patch.keepRecentVersions !== undefined)
           data.keep_recent_versions = patch.keepRecentVersions;
-        if (patch.image !== undefined) {
-          data.image_key = patch.image?.key ?? null;
-          data.image_sha256 = patch.image?.sha256 ?? null;
-          data.image_width = patch.image?.width ?? null;
-          data.image_height = patch.image?.height ?? null;
+        for (const slot of ["image", "icon"] as const) {
+          const v = patch[slot];
+          if (v === undefined) continue;
+          data[`${slot}_key`] = v?.key ?? null;
+          data[`${slot}_sha256`] = v?.sha256 ?? null;
+          data[`${slot}_width`] = v?.width ?? null;
+          data[`${slot}_height`] = v?.height ?? null;
         }
+        const links = patch.storeLinks ?? {};
+        if (links.android !== undefined) data.store_android_url = links.android;
+        if (links.ios !== undefined) data.store_ios_url = links.ios;
+        if (links.title !== undefined) data.store_title = links.title;
+        if (links.summary !== undefined) data.store_summary = links.summary;
         const r = await prisma.catalog_apps.updateMany({ where: { id }, data });
         return r.count > 0;
       }),
@@ -744,6 +788,8 @@ export function createMemoryCatalogDb(
         createdAt: a.createdAt,
         updatedAt: a.createdAt,
         image: null,
+        icon: null,
+        storeLinks: { android: null, ios: null, title: null, summary: null },
       });
     },
     findApp: async (id) => {
@@ -793,6 +839,12 @@ export function createMemoryCatalogDb(
       }
       // A fresh object, as the database gives every reader.
       if (patch.image) next.image = { ...patch.image };
+      if (patch.icon) next.icon = { ...patch.icon };
+      // Per key, like the columns: an absent key keeps its value.
+      next.storeLinks = { ...a.storeLinks };
+      for (const k of STORE_LINK_KEYS)
+        if (patch.storeLinks?.[k] !== undefined)
+          next.storeLinks[k] = patch.storeLinks[k];
       apps.set(id, next);
       return true;
     },

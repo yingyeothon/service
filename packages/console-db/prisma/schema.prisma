@@ -171,6 +171,14 @@ model catalog_apps {
   image_sha256             String?                    @db.Char(64)
   image_width              Int?
   image_height             Int?
+  store_android_url        String?                    @db.VarChar(512)
+  store_ios_url            String?                    @db.VarChar(512)
+  store_title              String?                    @db.VarChar(255)
+  store_summary            String?                    @db.VarChar(2000)
+  icon_key                 String?                    @db.VarChar(512)
+  icon_sha256              String?                    @db.Char(64)
+  icon_width               Int?
+  icon_height              Int?
   members                  members?                   @relation(fields: [owner_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "catalog_apps_owner")
   teams                    teams                      @relation(fields: [team_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "catalog_apps_team_fk")
   projects                 projects                   @relation(fields: [project_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "catalog_apps_project_fk")
