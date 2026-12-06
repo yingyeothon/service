@@ -47,13 +47,11 @@ export function storeLinksChanges(
   return out;
 }
 
-const ONE_LINE = {
-  display: "block",
-  maxWidth: "100%",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-} as const;
+/**
+ * A vertical table's value wraps rather than ellipsing: a long store URL or
+ * summary is read in full on a phone too, where a hover title would not show.
+ */
+const WRAP = { overflowWrap: "anywhere", whiteSpace: "pre-wrap" } as const;
 
 export function StoreLinksSection({
   app,
@@ -127,12 +125,7 @@ export function StoreLinksSection({
         {label}
       </Table.Th>
       <Table.Td>
-        <Text
-          component="span"
-          size="sm"
-          style={ONE_LINE}
-          title={value ?? undefined}
-        >
+        <Text component="span" size="sm" style={WRAP}>
           {value ?? "—"}
         </Text>
       </Table.Td>

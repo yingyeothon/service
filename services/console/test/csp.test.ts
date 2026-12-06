@@ -42,6 +42,8 @@ describe("web CSP", () => {
       "data:",
       "blob:",
       "https://yyt-console-posters-${self:custom.stage}.s3.ap-northeast-2.amazonaws.com",
+      // The app icon thumbnail on the app page (decisions share #14).
+      "${self:custom.artifactCdn.${self:custom.stage}}",
     ]);
     // Plus the stage's artifact CDN, which an APK download fetches to save
     // it under the app's name, and the stage's tracer, which the SPA reads
