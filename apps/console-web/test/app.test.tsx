@@ -312,6 +312,7 @@ describe("installer downloads", () => {
     });
     expect(btn.getAttribute("href")).toBe(builds[1]!.url);
     expect(screen.getAllByRole("link", { name: "Installer" }).length).toBe(2);
+    expect(screen.queryByText(/The iOS app is an ad-hoc build/)).toBeNull();
   });
 
   it("offers an iPhone the iOS build's install link", async () => {
@@ -337,8 +338,107 @@ describe("installer downloads", () => {
         screen.getByRole("link", { name: "installer-1.2.1.ipa" }).closest("td"),
       );
       expect(screen.getByText("1.2.1 (15)")).toBeInTheDocument();
+      // The card says the build is ad-hoc; the page's own iOS hint is for
+      // other devices only.
+      expect(
+        screen.getByText(/The iOS app is an ad-hoc build/),
+      ).toHaveTextContent("open this page in Safari");
+      expect(screen.queryByText(/iOS: the build is ad-hoc/)).toBeNull();
     } finally {
       ua.mockRestore();
+    }
+  });
+
+  it("shows an iPhone the ad-hoc notice and install link on the home page", async () => {
+    const ua = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      );
+    try {
+      vi.mocked(mockApi.me).mockResolvedValue(member as never);
+      vi.mocked(mockApi.installerDownloads).mockResolvedValue(builds);
+      mount("/");
+      const btn = await screen.findByRole("link", {
+        name: /Install app v1\.2\.1/,
+      });
+      expect(btn.getAttribute("href")).toBe(installUrl);
+      expect(
+        screen.getByText(/The iOS app is an ad-hoc build/),
+      ).toBeInTheDocument();
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
+  it("offers an iPhone no APK when no iOS build is published", async () => {
+    const ua = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      );
+    try {
+      vi.mocked(mockApi.me).mockResolvedValue(member as never);
+      vi.mocked(mockApi.installerDownloads).mockResolvedValue([builds[1]!]);
+      mount("/installer");
+      expect(
+        await screen.findByRole("link", { name: "installer-1.2.0.apk" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /Download installer/ }),
+      ).toBeNull();
+      expect(
+        screen.getByText(/No iOS build of the 잉여톤 app can be installed/),
+      ).toBeInTheDocument();
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
+  it("tells an iPhone on the home page that no iOS build is installable", async () => {
+    const ua = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      );
+    try {
+      vi.mocked(mockApi.me).mockResolvedValue(member as never);
+      vi.mocked(mockApi.installerDownloads).mockResolvedValue([builds[1]!]);
+      mount("/");
+      expect(
+        await screen.findByText(
+          /No iOS build of the 잉여톤 app can be installed/,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /Download installer/ }),
+      ).toBeNull();
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
+  it("treats an iPad with a desktop user agent as iOS", async () => {
+    const ua = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15",
+      );
+    Object.defineProperty(navigator, "maxTouchPoints", {
+      configurable: true,
+      get: () => 5,
+    });
+    try {
+      vi.mocked(mockApi.me).mockResolvedValue(member as never);
+      vi.mocked(mockApi.installerDownloads).mockResolvedValue(builds);
+      mount("/");
+      const btn = await screen.findByRole("link", {
+        name: /Install app v1\.2\.1/,
+      });
+      expect(btn.getAttribute("href")).toBe(installUrl);
+    } finally {
+      ua.mockRestore();
+      Reflect.deleteProperty(navigator, "maxTouchPoints");
     }
   });
 
@@ -352,6 +452,7 @@ describe("installer downloads", () => {
     expect(
       screen.getByRole("link", { name: "installer-1.2.0.apk" }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/iOS: the build is ad-hoc/)).toBeInTheDocument();
     // Off an iOS device there is nothing to install over the air.
     expect(
       screen.queryByRole("link", { name: "Install on this device" }),

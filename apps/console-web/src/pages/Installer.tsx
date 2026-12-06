@@ -48,20 +48,36 @@ const onIosDevice = (): boolean =>
 
 /**
  * The build this device should take (the route lists the newest build per
- * platform, newest first): an iPhone/iPad gets the iOS build it can install
- * over the air, anything else the newest build that is not iOS. Falls back
- * to the newest build of all.
+ * platform, newest first): an iPhone/iPad gets the ad-hoc iOS build it can
+ * install over the air, or nothing (an APK is no use there); anything else
+ * the newest build that is not iOS, falling back to the newest of all.
  */
 export const latestDownload = (
   list: InstallerList | undefined,
   ios = false,
 ): InstallerDownload | undefined => {
   const d = list?.downloads;
-  return (
-    (ios ? d?.find((x) => x.ios) : d?.find((x) => x.platform !== "ios")) ??
-    d?.[0]
-  );
+  if (ios) return d?.find((x) => x.ios);
+  return d?.find((x) => x.platform !== "ios") ?? d?.[0];
 };
+
+/**
+ * The iOS build is ad-hoc (docs/decisions.md, _Console app and push on iOS_
+ * #1): iOS installs it only on a device in its provisioning profile, and a
+ * newly added device needs a re-exported build, so only a later upload
+ * installs on it. `itms-services` links work from Safari, not from in-app
+ * browsers.
+ */
+function AdHocHint() {
+  return (
+    <Text size="xs" c="dimmed" mt={4}>
+      The iOS app is an ad-hoc build: it installs only on a device added to its
+      provisioning profile. If this device is registered, open this page in
+      Safari and tap <strong>Install app</strong>. If not, send the platform
+      owner this device&apos;s UDID; the next build after it is added installs.
+    </Text>
+  );
+}
 
 /** The console app's own name on the device, for the saved APK. */
 const installerFile = (d: InstallerDownload): string =>
@@ -99,13 +115,33 @@ function InstallerButton({
 /**
  * Download button for the latest installer build. Renders nothing while the
  * list loads, is empty, or the route is unavailable: the callers all have a
- * layout that works without it.
+ * layout that works without it. An iPhone/iPad facing builds of which none
+ * is ad-hoc gets a card that says so instead of an APK.
  */
 export function InstallerDownloadCard({ compact }: { compact?: boolean }) {
   const list = useInstallerDownloads();
   const ios = onIosDevice();
   const latest = latestDownload(list.data, ios);
-  if (!latest) return null;
+  if (!latest) {
+    if (!ios || !list.data?.downloads.length) return null;
+    return (
+      <Card padding="md" mb="md">
+        <Text fw={500}>잉여톤 app</Text>
+        <Text size="sm" c="dimmed">
+          No iOS build of the 잉여톤 app can be installed over the air yet: the
+          newest iOS build, if any, is not an ad-hoc build.
+          {compact && (
+            <>
+              {" "}
+              <Anchor component={Link} to="/installer" size="sm">
+                All builds
+              </Anchor>
+            </>
+          )}
+        </Text>
+      </Card>
+    );
+  }
   const installUrl = ios ? latest.ios?.installUrl : undefined;
   const href = installUrl ?? latest.url;
   return (
@@ -119,6 +155,7 @@ export function InstallerDownloadCard({ compact }: { compact?: boolean }) {
             {latest.version ? ` (v${latest.version})` : ""} ·{" "}
             {platformLabel(latest.platform)} · {fmtTime(latest.createdAt)}
           </Text>
+          {installUrl && <AdHocHint />}
         </div>
         <Group gap="sm">
           <InstallerButton
@@ -163,13 +200,13 @@ export function InstallerPage() {
       {appMissing && ios && (
         <Notice kind="warn">
           Safari opened the sign-in link instead of the 잉여톤 app, so the link
-          is spent. Either the app is not installed (install it below), or iOS
-          stopped opening the app from links after{" "}
-          <strong>Open in Safari</strong> was chosen once. To turn that back on,
-          tap <strong>Open app</strong>, long-press the link and choose{" "}
-          <strong>Open in 잉여톤</strong> (that attempt may fail), then tap{" "}
-          <strong>Open app</strong> again for a fresh link. In an in-app browser
-          (KakaoTalk and the like), open this page in Safari.
+          is spent. Either the app is not installed (install it from this page
+          once an ad-hoc build is listed), or iOS stopped opening the app from
+          links after <strong>Open in Safari</strong> was chosen once. To turn
+          that back on, tap <strong>Open app</strong>, long-press the link and
+          choose <strong>Open in 잉여톤</strong> (that attempt may fail), then
+          tap <strong>Open app</strong> again for a fresh link. In an in-app
+          browser (KakaoTalk and the like), open this page in Safari.
         </Notice>
       )}
       {list.error && <Notice kind="error">{list.error}</Notice>}
@@ -196,6 +233,14 @@ export function InstallerPage() {
           Android: open the APK on the device and allow installs from this
           source when asked. The installer then signs in with the same GitHub
           account and updates itself from this list.
+        </Text>
+      )}
+      {/* On iOS the card itself explains the ad-hoc build. */}
+      {!ios && downloads?.some((d) => d.ios) && (
+        <Text size="sm" c="dimmed" mb="md">
+          iOS: the build is ad-hoc, so it installs only on an iPhone or iPad
+          added to its provisioning profile. Open this page in Safari on that
+          device and tap <strong>Install app</strong>.
         </Text>
       )}
       {(list.loading || (downloads && downloads.length > 0)) && (
