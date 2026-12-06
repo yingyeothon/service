@@ -125,3 +125,7 @@
 ## A test named for a path must observe the path (2026-11-09)
 
 - "keeps a malformed `trr_` away from the ticket path" passed whichever branch ran, because both branches answer `unknown_token` (todo/86 P1 review). When two branches give the same answer, the test spies on what only one of them touches (here, the `trr:` Redis reads) and asserts on that.
+
+## Concurrent `pnpm coverage` runs share `coverage/.tmp` (2026-12-06)
+
+- Two sessions on the same tree ran `pnpm coverage` at once: one died on `ENOENT …/coverage/.tmp/coverage-N.json`, the other reported function-coverage misses on untouched packages, while every test passed. Before reading a coverage failure as real, check for another `vitest --coverage` process (`pgrep -af vitest`); rerun with `pnpm coverage --coverage.reportsDirectory=<own dir>`.
