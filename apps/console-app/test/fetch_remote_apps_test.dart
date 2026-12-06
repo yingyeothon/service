@@ -62,16 +62,21 @@ void main() {
       return _json({
         'apps': [
           _app(
-            'one',
-            'team_a',
-            latest: _artifact(
-              'art_1',
-              '1.0.0',
-              1700000000,
-              applicationId: 'p.one',
-            ),
-            applicationIds: ['p.one', 'p.one.debug'],
-          ),
+              'one',
+              'team_a',
+              latest: _artifact(
+                'art_1',
+                '1.0.0',
+                1700000000,
+                applicationId: 'p.one',
+              ),
+              applicationIds: ['p.one', 'p.one.debug'],
+            )
+            ..['icon'] = {
+              'url': 'https://cdn.example/icons/one.png',
+              'width': 512,
+              'height': 512,
+            },
           _app(
             'two',
             'team_b',
@@ -98,6 +103,9 @@ void main() {
     final byId = {for (final a in apps) a.id: a};
     expect(byId['one']!.version, '1.0.0');
     expect(byId['one']!.installCheckApplicationIds, ['p.one', 'p.one.debug']);
+    // The avatar's picture rides along; an app without one keeps its letters.
+    expect(byId['one']!.picture?.url, 'https://cdn.example/icons/one.png');
+    expect(byId['two']!.picture, isNull);
     expect(byId['one']!.latestArtifact.createdAt.isUtc, isTrue);
     expect(byId['one']!.home!.project.name, 'one');
     expect(byId['one']!.home!.team.role, 'owner');
@@ -166,6 +174,11 @@ void main() {
             'appName': 'game',
             'teamName': 'a',
             'title': 'My Game',
+            'image': {
+              'url': 'https://cdn.example/images/ca_1.png',
+              'width': 1024,
+              'height': 500,
+            },
             'summary': 'Fun.',
             'tags': ['rpg'],
             'audience': 'public',
@@ -238,6 +251,7 @@ void main() {
     expect(apps.first.description, 'Fun.');
     expect(apps.first.shared, isTrue);
     expect(apps.first.home, isNull);
+    expect(apps.first.picture?.url, 'https://cdn.example/images/ca_1.png');
     expect(apps.first.installCheckApplicationIds, ['p.game', 'p.game.debug']);
     expect(apps.last.package, 'bare');
     expect(apps.last.description, '');

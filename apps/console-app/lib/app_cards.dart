@@ -1,3 +1,4 @@
+import 'package:yyt_console/app_avatar.dart';
 import 'package:yyt_console/app_info.dart';
 import 'package:yyt_console/app_install_state.dart';
 import 'package:yyt_console/app_theme.dart';
@@ -55,7 +56,12 @@ class AppGridCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _AppAvatar(name: app.name, color: tone.accent, size: 32),
+              AppAvatar(
+                name: app.name,
+                color: tone.accent,
+                picture: app.picture,
+                size: 32,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -171,7 +177,11 @@ class AppSummaryCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _AppAvatar(name: app.name, color: tone.accent),
+              AppAvatar(
+                name: app.name,
+                color: tone.accent,
+                picture: app.picture,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -644,55 +654,6 @@ class CatalogValueChip extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-class _AppAvatar extends StatelessWidget {
-  const _AppAvatar({required this.name, required this.color, this.size = 44});
-
-  final String name;
-  final Color color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(size * 0.32),
-      ),
-      child: Center(
-        child: Text(
-          _initials(name),
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            color: CatalogPalette.ink,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _initials(String value) {
-    final words = value
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .take(2)
-        .map((word) => word.substring(0, 1).toUpperCase())
-        .join();
-    if (words.isNotEmpty) {
-      return words;
-    }
-
-    final trimmed = value.trim();
-    if (trimmed.isEmpty) {
-      return '?';
-    }
-    final end = trimmed.length >= 2 ? 2 : trimmed.length;
-    return trimmed.substring(0, end).toUpperCase();
   }
 }
 

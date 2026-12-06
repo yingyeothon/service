@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:yyt_console/app_home.dart';
+import 'package:yyt_console/app_picture.dart';
 import 'package:yyt_console/artifact_info.dart';
 import 'package:yyt_console/auth/auth_config.dart';
 import 'package:yyt_console/catalog_platform.dart';
@@ -259,6 +260,7 @@ RemoteApp? _toRemoteApp(
     // construction; the flag is what the card's badge reads.
     shared: shared,
     topic: _topicOf(appJson),
+    picture: AppPicture.fromAppJson(appJson),
   );
 }
 
@@ -343,5 +345,6 @@ RemoteApp? _toListedApp(Map<String, dynamic> row, CatalogPlatform platform) {
     bundleIds: bundleIds,
     shared: true,
     topic: _topicOf(row),
+    picture: AppPicture.fromAppJson(row),
   );
 }

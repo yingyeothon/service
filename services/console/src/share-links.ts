@@ -121,6 +121,8 @@ export interface SharedApp {
   buildKind: ShareBuildKind | null;
   /** The app's public preview image (decision #11), or none. */
   image: ReturnType<typeof appImageView>;
+  /** The app's square icon (decision #14), or none: the console app's avatar. */
+  icon: ReturnType<typeof appImageView>;
   artifacts: PublicArtifact[];
 }
 
@@ -317,6 +319,7 @@ export function createShareLinkRoutes({
       topic: catalogTopicOf(stage, app.id) ?? null,
       buildKind: kind,
       image: appImageView(cdnBaseUrl, app),
+      icon: appImageView(cdnBaseUrl, app, "icon"),
       artifacts,
     };
   }

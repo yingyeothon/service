@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:yyt_console/app_picture.dart';
 import 'package:yyt_console/artifact_info.dart';
 import 'package:yyt_console/auth/auth_config.dart';
 
@@ -132,6 +133,7 @@ class SharedApp {
     required this.expiresAt,
     required this.topic,
     required this.artifacts,
+    this.picture,
   });
 
   /// `public` (a listing) or `token`.
@@ -145,6 +147,9 @@ class SharedApp {
   final String? topic;
   final List<ArtifactInfo> artifacts;
 
+  /// The avatar's picture (`AppPicture.fromAppJson`); `null` keeps the letters.
+  final AppPicture? picture;
+
   factory SharedApp.fromJson(Map<String, dynamic> j) => SharedApp(
     kind: (j['kind'] as String?) ?? 'public',
     appId: (j['appId'] as String?) ?? '',
@@ -154,6 +159,7 @@ class SharedApp {
     teamName: j['teamName'] as String?,
     expiresAt: _unix(j['expiresAt']),
     topic: j['topic'] as String?,
+    picture: AppPicture.fromAppJson(j),
     artifacts: [
       for (final a in (j['artifacts'] as List?) ?? const [])
         if (a is Map<String, dynamic>) ?_artifact(a),

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createMemoryCatalogDb,
   createMemoryListingsDb,
+  type CatalogAppImage,
   type ListingsDb,
 } from "../src/index.js";
 
@@ -14,6 +15,8 @@ export interface ListingsContractEnv {
   db: ListingsDb;
   seedApp(id: string, teamId?: string): Promise<void>;
   deleteApp(id: string): Promise<void>;
+  /** Commits an icon to the app (`CatalogDb.updateApp`), as the icon route does. */
+  setIcon(id: string, icon: CatalogAppImage): Promise<void>;
 }
 
 const listing = (appId: string, at = 10) => ({
@@ -31,7 +34,7 @@ export function listingsContract(
   make: () => ListingsContractEnv | Promise<ListingsContractEnv>,
 ) {
   it("publishes once, edits keep the publisher, tags are replaced whole", async () => {
-    const { db, seedApp } = await make();
+    const { db, seedApp, setIcon } = await make();
     await seedApp("ca_1");
     expect(
       await db.upsertListing({
@@ -45,6 +48,8 @@ export function listingsContract(
       appId: "ca_1",
       appName: "app-ca_1",
       appPath: "apps/ca_1",
+      image: null,
+      icon: null,
       teamId: "team_1",
       projectId: "prj_1",
       title: "Title ca_1",
@@ -74,6 +79,16 @@ export function listingsContract(
       updatedAt: 20,
     });
     expect(await db.findListing("ca_none")).toBeUndefined();
+    // The app's pictures come with the row (the console app's avatar).
+    const icon = {
+      key: "apps/ca_1/icons/a.png",
+      sha256: "a".repeat(64),
+      width: 512,
+      height: 512,
+    };
+    await setIcon("ca_1", icon);
+    expect(await db.findListing("ca_1")).toMatchObject({ icon, image: null });
+    expect((await db.listListings())[0]).toMatchObject({ icon });
     // A listing needs its app (foreign key) and its publisher.
     await expect(db.upsertListing(listing("ca_ghost"))).rejects.toMatchObject({
       code: "unavailable",
@@ -422,6 +437,9 @@ describe("memory listings db", () => {
         }),
       deleteApp: async (id) => {
         await catalog.deleteApp(id);
+      },
+      setIcon: async (id, icon) => {
+        await catalog.updateApp(id, { icon }, 2);
       },
     };
   });

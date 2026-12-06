@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VIEWERS_PER_LISTING } from "../src/listings.js";
-import { ev, harness, NOW_SEC, parse, type Team } from "./helpers.js";
+import { CDN, ev, harness, NOW_SEC, parse, type Team } from "./helpers.js";
 
 /*
  * Catalog listings (docs/decisions.md *Catalog listings*, todo/47 P1): the
@@ -346,6 +346,19 @@ describe("catalog listings — reading", () => {
         .statusCode,
     ).toBe(201);
 
+    // The app's icon rides along as its CDN URL (the console app's avatar).
+    await h.catalog.updateApp(
+      bare.id,
+      {
+        icon: {
+          key: `apps/${bare.id}/icons/${"b".repeat(64)}.png`,
+          sha256: "b".repeat(64),
+          width: 512,
+          height: 512,
+        },
+      },
+      NOW_SEC,
+    );
     const anon = await browse(h);
     expect(anon.statusCode, anon.body).toBe(200);
     expect(anon.headers?.["cache-control"]).toBe("no-store");
@@ -374,8 +387,17 @@ describe("catalog listings — reading", () => {
       latestArtifact: expect.objectContaining({ id: "p_a2" }) as unknown,
       applicationIds: ["p.release", "p.ios", "p.debug"],
       bundleIds: ["p.bundle"],
+      icon: null,
+      image: null,
     });
     expect(rows[0]).toMatchObject({
+      icon: {
+        url: `${CDN}/apps/${bare.id}/icons/${"b".repeat(64)}.png`,
+        sha256: "b".repeat(64),
+        width: 512,
+        height: 512,
+      },
+      image: null,
       artifacts: [],
       latestArtifact: null,
       applicationIds: [],
@@ -497,6 +519,8 @@ describe("catalog listings — reading", () => {
       latestArtifact: expect.objectContaining({ id: "p_a2" }) as unknown,
       applicationIds: ["p.release", "p.ios", "p.debug"],
       bundleIds: ["p.bundle"],
+      icon: null,
+      image: null,
     });
     expect(JSON.stringify(all)).not.toMatch(/objectKey/);
     const adminIos = await adminList({ platform: "ios" });
@@ -579,6 +603,14 @@ describe("catalog listings — reading", () => {
     expect(parse(await browse(h, stranger.cookie)).listings).toEqual([]);
     expect(parse(await browse(h, admin.cookie)).listings).toEqual([]);
 
+    // Both rows carry the app's pictures: the console app's avatar.
+    const icon = (id: string) => ({
+      key: `apps/${id}/icons/${"c".repeat(64)}.png`,
+      sha256: "c".repeat(64),
+      width: 512,
+      height: 512,
+    });
+    await h.catalog.updateApp(own.id, { icon: icon(own.id) }, NOW_SEC);
     // The app list merges it, marked, after the viewer's own apps; the plain
     // list (the CLI's name resolver) does not carry it.
     const list = await h.app(
@@ -593,6 +625,10 @@ describe("catalog listings — reading", () => {
       [own.id, "team"],
       [app.id, "listing"],
     ]);
+    expect(apps[0]).toMatchObject({
+      icon: { url: `${CDN}/${icon(own.id).key}`, width: 512 },
+      image: null,
+    });
     expect(apps[1]).toEqual({
       id: app.id,
       name: "shared",
@@ -607,6 +643,8 @@ describe("catalog listings — reading", () => {
       createdAt: NOW_SEC + 4,
       updatedAt: NOW_SEC + 4,
       access: "listing",
+      image: null,
+      icon: null,
       listing: {
         title: "Shared",
         summary: null,

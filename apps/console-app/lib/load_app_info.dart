@@ -28,6 +28,7 @@ Future<List<AppInfo>> loadAppInfo(
         home: remoteApp.home,
         shared: remoteApp.shared,
         topic: remoteApp.topic,
+        picture: remoteApp.picture,
       );
     }),
   );

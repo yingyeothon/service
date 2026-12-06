@@ -182,6 +182,9 @@ describe.skipIf(!dockerAvailable())(
           deleteApp: async (id) => {
             await catalog.deleteApp(id);
           },
+          setIcon: async (id, icon) => {
+            await catalog.updateApp(id, { icon }, 2);
+          },
         };
       });
     });

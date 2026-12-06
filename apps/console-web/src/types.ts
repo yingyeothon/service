@@ -961,7 +961,12 @@ export interface AdminCatalogListing
     CatalogListing,
     Pick<
       PublicListing,
-      "artifacts" | "latestArtifact" | "applicationIds" | "bundleIds"
+      | "artifacts"
+      | "latestArtifact"
+      | "applicationIds"
+      | "bundleIds"
+      | "icon"
+      | "image"
     > {
   takedown: CatalogListingTakedown | null;
 }
@@ -989,6 +994,9 @@ export interface PublicListing {
   applicationIds: string[];
   /** Distinct `bundle_id` tags of the app's iOS artifacts. */
   bundleIds: string[];
+  /** The app's pictures (decision #14, app pictures in lists); absent from an older console. */
+  icon?: CatalogPicture | null;
+  image?: CatalogPicture | null;
 }
 
 /**

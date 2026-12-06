@@ -1518,6 +1518,7 @@ export function createConsoleApp({
     clock,
     audit,
     stage,
+    cdnBaseUrl: cdn,
   });
 
   const shareLinkRoutes = createShareLinkRoutes({

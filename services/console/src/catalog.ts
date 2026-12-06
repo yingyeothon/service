@@ -766,7 +766,12 @@ export function createCatalogRoutes({
                 ...listParams(ctx.query),
                 teamIds: [...seatIds],
               });
-        const named = await namedListingApps(listings, id.subject, seatIds);
+        const named = await namedListingApps(
+          listings,
+          id.subject,
+          seatIds,
+          cdnBaseUrl,
+        );
         const crumb = await crumbs([...own, ...named]);
         const rows = [
           ...own.map((a) => ({
@@ -778,6 +783,9 @@ export function createCatalogRoutes({
             createdAt: a.createdAt,
             updatedAt: a.updatedAt,
             topic: topicOf(a.id),
+            // The console app's avatar (#14, app pictures in lists).
+            image: appImageView(cdnBaseUrl, a),
+            icon: appImageView(cdnBaseUrl, a, "icon"),
             access: "team" as const,
           })),
           ...named.map((a) => ({
@@ -789,6 +797,8 @@ export function createCatalogRoutes({
             createdAt: a.createdAt,
             updatedAt: a.updatedAt,
             topic: topicOf(a.id),
+            image: a.image,
+            icon: a.icon,
             access: a.access,
             listing: a.listing,
           })),
@@ -1308,6 +1318,7 @@ export async function namedListingApps(
   listings: ListingsDb,
   memberId: string,
   seatTeamIds: ReadonlySet<string>,
+  cdnBaseUrl: string,
 ): Promise<
   Array<{
     id: string;
@@ -1320,6 +1331,9 @@ export async function namedListingApps(
     createdAt: number;
     updatedAt: number;
     access: "listing";
+    /** The app's pictures, as app views carry them (#14, app pictures in lists). */
+    image: ReturnType<typeof appImageView>;
+    icon: ReturnType<typeof appImageView>;
     listing: {
       title: string;
       summary: string | null;
@@ -1344,6 +1358,8 @@ export async function namedListingApps(
       createdAt: r.publishedAt,
       updatedAt: r.updatedAt,
       access: "listing" as const,
+      image: appImageView(cdnBaseUrl, r),
+      icon: appImageView(cdnBaseUrl, r, "icon"),
       listing: {
         title: r.title,
         summary: r.summary,

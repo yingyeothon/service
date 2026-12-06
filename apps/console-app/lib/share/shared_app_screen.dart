@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:yyt_console/app_avatar.dart';
+import 'package:yyt_console/app_theme.dart';
 import 'package:yyt_console/artifact_info.dart';
 import 'package:yyt_console/auth/app_handoff.dart';
 import 'package:yyt_console/catalog_platform.dart';
@@ -307,9 +309,27 @@ class _SharedAppScreenState extends State<SharedAppScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(app.title, style: theme.textTheme.titleLarge),
-              if (app.title != app.appName && app.appName.isNotEmpty)
-                Text(app.appName, style: theme.textTheme.bodySmall),
+              Row(
+                children: [
+                  AppAvatar(
+                    name: app.title,
+                    color: CatalogPalette.releaseAccent,
+                    picture: app.picture,
+                    size: 56,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(app.title, style: theme.textTheme.titleLarge),
+                        if (app.title != app.appName && app.appName.isNotEmpty)
+                          Text(app.appName, style: theme.textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               if (app.teamName case final team?) Text('팀: $team'),
               if (artifact != null) Text('버전: ${artifact.comparableVersion}'),

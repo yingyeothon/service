@@ -1,4 +1,5 @@
 import 'package:yyt_console/app_home.dart';
+import 'package:yyt_console/app_picture.dart';
 import 'package:yyt_console/artifact_info.dart';
 
 class AppInfo {
@@ -20,6 +21,9 @@ class AppInfo {
   /// See [RemoteApp.topic].
   final String? topic;
 
+  /// See [RemoteApp.picture].
+  final AppPicture? picture;
+
   AppInfo({
     required this.id,
     required this.name,
@@ -31,6 +35,7 @@ class AppInfo {
     this.home,
     this.shared = false,
     this.topic,
+    this.picture,
   });
 
   String get version => latestArtifact.comparableVersion;

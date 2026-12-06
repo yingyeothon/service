@@ -18,7 +18,7 @@ import {
 import { defineRoute, json, type AnyRoute, type RouteContext } from "@yyt/http";
 import { z } from "zod";
 import { catalogTopicOf } from "./catalog-push.js";
-import { artifactView } from "./catalog.js";
+import { appImageView, artifactView } from "./catalog.js";
 import { publicSummary } from "./store-links.js";
 import { requireRole, type ConsoleIdentity } from "./identity.js";
 import { listParams, searchQuery } from "./list-query.js";
@@ -109,6 +109,8 @@ export interface ListingRoutesOptions {
   ) => Promise<void>;
   /** Names the per-app FCM topic (`catalog-push.ts`). */
   stage: string;
+  /** Where the app pictures rows carry are served (`appImageView`). */
+  cdnBaseUrl: string;
 }
 
 /** What a listing's own routes (team and admin) show. */
@@ -139,6 +141,7 @@ export function createListingRoutes({
   clock,
   audit,
   stage,
+  cdnBaseUrl,
 }: ListingRoutesOptions): AnyRoute[] {
   const { projectResource, memberTeamIds } = access;
   const identityOf = (ctx: RouteContext) =>
@@ -249,6 +252,9 @@ export function createListingRoutes({
         const s = summary.get(r.appId);
         return {
           row: r,
+          // The list row's avatar (decision #14, app pictures in lists).
+          icon: appImageView(cdnBaseUrl, r, "icon"),
+          image: appImageView(cdnBaseUrl, r),
           artifacts: (per.get(r.appId) ?? []).map(publicArtifact),
           latestArtifact: s ? publicArtifact(artifactView(s.latest)) : null,
           applicationIds: s?.applicationIds ?? [],

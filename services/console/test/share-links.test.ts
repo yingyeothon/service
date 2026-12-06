@@ -156,9 +156,29 @@ describe("catalog share links", () => {
       summary: null,
       expiresAt: link.expiresAt,
       buildKind: null,
+      // The console app's avatar: none until the team uploads pictures.
+      icon: null,
+      image: null,
     });
     expect(shared.artifacts).toHaveLength(2);
     expect(JSON.stringify(shared)).not.toContain("objectKey");
+    // Once the team uploads an icon, the twin carries it in its own slot.
+    await h.catalog.updateApp(
+      app.id,
+      {
+        icon: {
+          key: `apps/${app.id}/icons/${"d".repeat(64)}.png`,
+          sha256: "d".repeat(64),
+          width: 512,
+          height: 512,
+        },
+      },
+      NOW_SEC,
+    );
+    expect(parse(await twin(h, token))).toMatchObject({
+      icon: { url: expect.stringContaining("/icons/") as unknown },
+      image: null,
+    });
 
     const list = await h.app(
       ev("GET", `/catalog/apps/${app.id}/share-links`, {

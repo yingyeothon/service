@@ -506,6 +506,7 @@ class _AppDetailViewState extends State<AppDetailView>
       home: widget.app.home,
       shared: widget.app.shared,
       topic: widget.app.topic,
+      picture: widget.app.picture,
     );
     final home = widget.app.home;
     final ios = isIosDevice();

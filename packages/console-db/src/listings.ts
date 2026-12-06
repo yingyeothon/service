@@ -10,6 +10,7 @@ import {
   sortRows,
   type ListOrder,
 } from "./list.js";
+import { imageOf, type CatalogAppImage } from "./catalog.js";
 import { nul, num, run, type PrismaClient } from "./prisma.js";
 
 /*
@@ -47,6 +48,9 @@ export interface ListingRow {
   /** Joined from the app: what the read routes show and merge on. */
   appName: string;
   appPath: string;
+  /** Joined from the app: its pictures (decisions *Catalog share links* #11, #14). */
+  image: CatalogAppImage | null;
+  icon: CatalogAppImage | null;
   teamId: string;
   projectId: string;
   title: string;
@@ -219,6 +223,14 @@ export function createListingsDb(prisma: PrismaClient): ListingsDb {
         path: true,
         team_id: true,
         project_id: true,
+        image_key: true,
+        image_sha256: true,
+        image_width: true,
+        image_height: true,
+        icon_key: true,
+        icon_sha256: true,
+        icon_width: true,
+        icon_height: true,
         catalog_listing_takedown: true,
       },
     },
@@ -237,6 +249,14 @@ export function createListingsDb(prisma: PrismaClient): ListingsDb {
       path: string;
       team_id: string;
       project_id: string;
+      image_key: string | null;
+      image_sha256: string | null;
+      image_width: number | null;
+      image_height: number | null;
+      icon_key: string | null;
+      icon_sha256: string | null;
+      icon_width: number | null;
+      icon_height: number | null;
       catalog_listing_takedown: {
         taken_down_by: string | null;
         taken_down_at: bigint | number;
@@ -249,6 +269,18 @@ export function createListingsDb(prisma: PrismaClient): ListingsDb {
     appId: r.app_id,
     appName: r.catalog_apps.name,
     appPath: r.catalog_apps.path,
+    image: imageOf(
+      r.catalog_apps.image_key,
+      r.catalog_apps.image_sha256,
+      r.catalog_apps.image_width,
+      r.catalog_apps.image_height,
+    ),
+    icon: imageOf(
+      r.catalog_apps.icon_key,
+      r.catalog_apps.icon_sha256,
+      r.catalog_apps.icon_width,
+      r.catalog_apps.icon_height,
+    ),
     teamId: r.catalog_apps.team_id,
     projectId: r.catalog_apps.project_id,
     title: r.title,
@@ -581,6 +613,8 @@ export interface MemoryListingsDeps {
         path: string;
         teamId: string | null;
         projectId: string | null;
+        image?: CatalogAppImage | null;
+        icon?: CatalogAppImage | null;
       }
     | undefined;
   memberExists?: (id: string) => boolean;
@@ -592,7 +626,13 @@ export function createMemoryListingsDb(deps: MemoryListingsDeps): ListingsDb & {
     string,
     Omit<
       ListingRow,
-      "appName" | "appPath" | "teamId" | "projectId" | "takedown"
+      | "appName"
+      | "appPath"
+      | "image"
+      | "icon"
+      | "teamId"
+      | "projectId"
+      | "takedown"
     >
   >;
   viewers: Map<string, ListingViewerRow>;
@@ -605,7 +645,13 @@ export function createMemoryListingsDb(deps: MemoryListingsDeps): ListingsDb & {
     string,
     Omit<
       ListingRow,
-      "appName" | "appPath" | "teamId" | "projectId" | "takedown"
+      | "appName"
+      | "appPath"
+      | "image"
+      | "icon"
+      | "teamId"
+      | "projectId"
+      | "takedown"
     >
   >();
   const viewers = new Map<string, ListingViewerRow>();
@@ -624,6 +670,8 @@ export function createMemoryListingsDb(deps: MemoryListingsDeps): ListingsDb & {
       tags: [...l.tags],
       appName: app.name,
       appPath: app.path,
+      image: app.image ?? null,
+      icon: app.icon ?? null,
       teamId: app.teamId,
       projectId: app.projectId,
       takedown: takedowns.get(appId) ?? null,

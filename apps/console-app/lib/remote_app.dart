@@ -1,4 +1,5 @@
 import 'package:yyt_console/app_home.dart';
+import 'package:yyt_console/app_picture.dart';
 import 'package:yyt_console/artifact_info.dart';
 
 class RemoteApp {
@@ -30,6 +31,9 @@ class RemoteApp {
   /// `null` from a console that predates it. Never built on the device.
   final String? topic;
 
+  /// The avatar's picture (`AppPicture.fromAppJson`); `null` keeps the letters.
+  final AppPicture? picture;
+
   RemoteApp({
     required this.id,
     required this.name,
@@ -41,6 +45,7 @@ class RemoteApp {
     this.home,
     this.shared = false,
     this.topic,
+    this.picture,
   }) : applicationIds = applicationIds ?? const <String>[],
        bundleIds = bundleIds ?? const <String>[];
 

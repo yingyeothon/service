@@ -313,7 +313,7 @@ function parseTags(json: string): Record<string, string> {
 }
 
 /** All four columns or none: a commit writes them together. */
-function imageOf(
+export function imageOf(
   key: string | null,
   sha256: string | null,
   width: number | null,
