@@ -252,6 +252,20 @@ distributed ad hoc through the catalog: the app and the web open the IPA's
 `itms-services` install link (docs/decisions.md _Console app and push on iOS_).
 This Linux host cannot build it; build on the Mac with Xcode and Flutter.
 
+**Through Builda (the usual way).** The operator's Builda runs the `ios-build`
+job on the Mac agent. Project `yyt-service/apps/console-app` (a clone of this
+repo under the agent workspace, with the two gitignored inputs of step 1 in its
+`local/console-app/`), action `ad-hoc`. The catalog option's
+`upload_profiles: dev prod` reaches `tools/build_ios.sh` as
+`BUILDA_PARAM_PROJECT_UPLOAD_PROFILES`, so one run uploads the same IPA to both
+catalogs, tagged `build=builda-ios-<run id>`. The job fast-forwards the clone,
+refuses a dirty worktree, and commits and pushes whatever the build changed
+(a `Podfile.lock`, say) as "Build on macOS". The clone therefore keeps this
+repo's git hooks (`core.hooksPath scripts/git-hooks`, `gitleaks`,
+`local/identifiers.txt`). Push the version bump before queueing the run, so the
+IPA carries the APK's version. The manual steps below are the same build by
+hand.
+
 1. On the Mac: a clone of this repo at the commit to ship, plus the gitignored
    inputs copied next to it — `local/console-app/firebase.prod.json` (push
    defines, as for Android) and `local/console-app/ios.env` with
@@ -293,7 +307,8 @@ This Linux host cannot build it; build on the Mac with Xcode and Flutter.
    ```
 
    `YYT_PROFILE=<dev|prod> tools/build_ios.sh upload-ad-hoc` runs the same
-   upload from the recorded build manifest.
+   upload from the recorded build manifest (`YYT_PROFILES="dev prod"` uploads
+   to both, in order).
 
 On iOS the app cannot see what is installed: an install opens the system
 installer through the manifest link, and the app keeps a device-local ledger

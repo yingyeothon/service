@@ -47,7 +47,8 @@ Required config values:
 Optional config/environment values:
   IOS_LOCAL_ENV (default ../../local/console-app/ios.env)
   IOS_DART_DEFINES (default ../../local/console-app/firebase.prod.json)
-  YYT_PROFILE (dev|prod, upload target)
+  YYT_PROFILES (upload targets in order, e.g. "dev prod"; wins over YYT_PROFILE)
+  YYT_PROFILE (dev|prod, a single upload target)
   CATA_APP_NAME
   IOS_MINIMUM_OS_VERSION
   IOS_ARTIFACT_DIR
@@ -421,8 +422,20 @@ upload_ipa() {
   local method="$1"
   local manifest="$IOS_ARTIFACT_DIR/$method.env"
   require_tool yyt
-  # No silent fallback to the config's default profile (it may be prod).
-  : "${YYT_PROFILE:?Set YYT_PROFILE=dev|prod for the upload target.}"
+  # No silent fallback to the config's default profile (it may be prod):
+  # YYT_PROFILES names every target ("dev prod"), YYT_PROFILE a single one.
+  local profiles="${YYT_PROFILES:-${YYT_PROFILE:-}}"
+  [[ -n "$profiles" ]] || {
+    echo "Set YYT_PROFILES=\"dev prod\" or YYT_PROFILE=dev|prod for the upload target." >&2
+    exit 1
+  }
+  local profile
+  for profile in $profiles; do
+    [[ "$profile" =~ ^[A-Za-z0-9._-]+$ ]] || {
+      echo "Invalid yyt profile name in YYT_PROFILES: $profile" >&2
+      exit 1
+    }
+  done
 
   [[ -f "$manifest" ]] || {
     echo "No recorded $method IPA manifest found. Run tools/build_ios.sh $method first." >&2
@@ -469,16 +482,21 @@ upload_ipa() {
 
   export YYT_TEAM="${YYT_TEAM:-platform}"
   export YYT_PROJECT="${YYT_PROJECT:-console}"
-  yyt catalog artifact upload ios \
-    "$CATA_APP_NAME" \
-    "$ipa" \
-    --version "$built_version" \
-    --build-number "$build_number" \
-    --bundle-id "$IOS_BUNDLE_ID" \
-    --minimum-os-version "$IOS_MINIMUM_OS_VERSION" \
-    --distribution-method "$method" \
-    --tag "title=잉여톤" \
-    ${extra[@]+"${extra[@]}"}
+  # One IPA, every target in order; a failed upload stops the rest, and a
+  # re-run uploads again to the targets that already have it.
+  for profile in $profiles; do
+    log "Uploading $method IPA $built_version to yyt profile $profile"
+    YYT_PROFILE="$profile" yyt catalog artifact upload ios \
+      "$CATA_APP_NAME" \
+      "$ipa" \
+      --version "$built_version" \
+      --build-number "$build_number" \
+      --bundle-id "$IOS_BUNDLE_ID" \
+      --minimum-os-version "$IOS_MINIMUM_OS_VERSION" \
+      --distribution-method "$method" \
+      --tag "title=잉여톤" \
+      ${extra[@]+"${extra[@]}"}
+  done
 }
 
 install_device() {
