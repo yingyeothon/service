@@ -360,7 +360,36 @@ preflight_common() {
   prepare_keychain
   flutter --version
   xcodebuild -version
+  prepare_flutter_ios
   xcodebuild -list -workspace ios/Runner.xcworkspace >/dev/null
+}
+
+# A fresh clone (Builda's workspace) has no `ios/Flutter/ephemeral` package and
+# an old one may link into a deleted `build/ios/SourcePackages`; either makes
+# xcodebuild fail to resolve packages. Regenerate both before xcodebuild runs
+# (rules/manual-verification.md, iOS build on the Mac).
+prepare_flutter_ios() {
+  set_dart_define_args
+  flutter pub get
+  mkdir -p build/ios/SourcePackages
+  flutter build ios --config-only --release ${DART_DEFINE_ARGS[@]+"${DART_DEFINE_ARGS[@]}"}
+}
+
+# The Mac's newer Flutter rewrites `pubspec.lock`, which must not be committed
+# (Builda's entrypoint commits whatever a build changed): a lock that was clean
+# before the build is restored after it.
+PUBSPEC_LOCK_WAS_CLEAN=""
+remember_pubspec_lock() {
+  if git diff --quiet -- pubspec.lock 2>/dev/null; then
+    PUBSPEC_LOCK_WAS_CLEAN=1
+  fi
+}
+
+restore_pubspec_lock() {
+  if [[ -n "$PUBSPEC_LOCK_WAS_CLEAN" ]] && ! git diff --quiet -- pubspec.lock 2>/dev/null; then
+    log "Restoring pubspec.lock rewritten by this Flutter"
+    git checkout -- pubspec.lock
+  fi
 }
 
 latest_ipa() {
@@ -403,6 +432,8 @@ build_ipa() {
   local method="$1"
   local plist ipa
 
+  remember_pubspec_lock
+  trap restore_pubspec_lock EXIT
   preflight_common
   require_signing_identity "$method"
   require_provisioning_profile "$method"
