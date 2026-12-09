@@ -370,8 +370,9 @@ preflight_common() {
 # (rules/manual-verification.md, iOS build on the Mac).
 prepare_flutter_ios() {
   set_dart_define_args
-  flutter pub get
+  # Before `pub get`: it already copies the SPM plugins into this directory.
   mkdir -p build/ios/SourcePackages
+  flutter pub get
   flutter build ios --config-only --release ${DART_DEFINE_ARGS[@]+"${DART_DEFINE_ARGS[@]}"}
 }
 
