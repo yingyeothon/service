@@ -34,6 +34,12 @@ class RemoteApp {
   /// The avatar's picture (`AppPicture.fromAppJson`); `null` keeps the letters.
   final AppPicture? picture;
 
+  /// The row's builds under the filter it was loaded with: per platform the
+  /// newest one and the newest installable one (the server's `artifacts`).
+  /// A shared app's detail screen lists these, since it may not read the
+  /// app's history. Empty from a console that predates them.
+  final List<ArtifactInfo> builds;
+
   RemoteApp({
     required this.id,
     required this.name,
@@ -46,8 +52,10 @@ class RemoteApp {
     this.shared = false,
     this.topic,
     this.picture,
+    List<ArtifactInfo>? builds,
   }) : applicationIds = applicationIds ?? const <String>[],
-       bundleIds = bundleIds ?? const <String>[];
+       bundleIds = bundleIds ?? const <String>[],
+       builds = builds ?? const <ArtifactInfo>[];
 
   Map<String, dynamic> toJson() {
     return {

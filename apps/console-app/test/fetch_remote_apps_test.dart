@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:yyt_console/auth/auth_config.dart';
 import 'package:yyt_console/catalog_platform.dart';
 import 'package:yyt_console/fetch_remote_apps.dart';
@@ -557,5 +558,140 @@ void main() {
         <String, String>{},
       ]);
     });
+  });
+
+  // Shapes of two prod apps (2026-12-09): one whose ad-hoc IPA came after
+  // its APK, one whose App Store IPA came after its ad-hoc IPA.
+  group('the row stands for the build this device installs', () {
+    Map<String, Object?> apk(String id, int at) => {
+      'id': id,
+      'url': 'https://cdn.example/$id/app-release.apk',
+      'platform': 'android',
+      'size': 1,
+      'tags': {'version': '1.0.34', 'application_id': 'com.example.soty'},
+      'createdAt': at,
+    };
+    Map<String, Object?> ipa(String id, int at, String method) => {
+      'id': id,
+      'url': 'https://cdn.example/$id/app.ipa',
+      'platform': 'ios',
+      'size': 1,
+      'tags': {
+        'version': '1.0.34',
+        'build_number': '35',
+        'bundle_id': 'com.example.soty',
+        'distribution_method': method,
+      },
+      'createdAt': at,
+      if (method == 'ad-hoc')
+        'ios': {
+          'manifestUrl': 'https://cdn.example/$id/manifest.plist',
+          'installUrl': 'itms-services://?action=download-manifest',
+        },
+    };
+    final sotyBuilds = [ipa('adhoc', 20, 'ad-hoc'), apk('apk', 10)];
+    final ornamentBuilds = [
+      ipa('store', 30, 'app-store'),
+      apk('apk', 25),
+      ipa('adhoc', 20, 'ad-hoc'),
+    ];
+    http.Client serving(List<Map<String, Object?>> builds) =>
+        MockClient((req) async {
+          if (req.url.path == '/catalog/listings') {
+            return _json({
+              'listings': [
+                {
+                  'appId': 'ca_s',
+                  'appName': 'soty',
+                  'title': 'Tycoon',
+                  'artifacts': builds,
+                  'latestArtifact': builds.first,
+                },
+              ],
+            });
+          }
+          return _json({
+            'apps': [
+              {
+                ..._app('ca_s', 't', latest: builds.first),
+                'access': 'listing',
+                'artifacts': builds,
+              },
+            ],
+            'teams': [],
+          });
+        });
+
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('Android under all: the APK, not the newer IPA', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final client = serving(sotyBuilds);
+      final listed = (await fetchPublicListings(
+        token: 'tok',
+        client: client,
+        platform: CatalogPlatform.all,
+      )).single;
+      expect(listed.latestArtifact.id, 'apk');
+      expect(listed.builds.map((b) => b.id), ['adhoc', 'apk']);
+      final app = (await fetchRemoteApps(
+        token: 'tok',
+        client: client,
+        platform: CatalogPlatform.all,
+      )).single;
+      expect(app.latestArtifact.id, 'apk');
+      expect(app.builds.map((b) => b.id), ['adhoc', 'apk']);
+    });
+
+    test('iPhone under ios: the ad-hoc IPA, not the newer App Store one; '
+        'builds keep only the filter\'s platform', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final client = serving(ornamentBuilds);
+      for (final app in [
+        (await fetchPublicListings(
+          token: 'tok',
+          client: client,
+          platform: CatalogPlatform.ios,
+        )).single,
+        (await fetchRemoteApps(
+          token: 'tok',
+          client: client,
+          platform: CatalogPlatform.ios,
+        )).single,
+      ]) {
+        expect(app.latestArtifact.id, 'adhoc');
+        expect(app.builds.map((b) => b.id), ['store', 'adhoc']);
+      }
+    });
+
+    test('nothing installable: the newest matching build stands in', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final app = (await fetchPublicListings(
+        token: 'tok',
+        client: serving([ipa('store', 30, 'app-store')]),
+        platform: CatalogPlatform.all,
+      )).single;
+      expect(app.latestArtifact.id, 'store');
+    });
+
+    test(
+      'an older console without artifacts keeps its latestArtifact',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final client = MockClient(
+          (req) async => _json({
+            'apps': [_app('ca_o', 't', latest: ipa('adhoc', 20, 'ad-hoc'))],
+            'teams': [],
+          }),
+        );
+        final app = (await fetchRemoteApps(
+          token: 'tok',
+          client: client,
+          platform: CatalogPlatform.all,
+        )).single;
+        expect(app.latestArtifact.id, 'adhoc');
+        expect(app.builds, isEmpty);
+      },
+    );
   });
 }

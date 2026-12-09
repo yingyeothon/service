@@ -174,23 +174,19 @@ class SharedApp {
     }
   }
 
-  /// The newest Android build when it is an `.apk` (an `.aab` does not
-  /// install), the bridge page's rule (decision #5).
-  ArtifactInfo? get installableAndroid {
-    final a = _newest('android');
-    return a != null && a.fileName.toLowerCase().endsWith('.apk') ? a : null;
-  }
+  /// The newest Android `.apk` (an `.aab` does not install, and a newer one
+  /// must not hide the APK), the bridge page's rule (decision #5).
+  ArtifactInfo? get installableAndroid =>
+      _newest('android', (a) => a.fileName.toLowerCase().endsWith('.apk'));
 
-  /// The newest iOS build when it carries an ad-hoc install URL.
-  ArtifactInfo? get installableIos {
-    final a = _newest('ios');
-    return a?.ios != null ? a : null;
-  }
+  /// The newest iOS build with an ad-hoc install URL; a newer App Store IPA
+  /// never hides it.
+  ArtifactInfo? get installableIos => _newest('ios', (a) => a.ios != null);
 
-  ArtifactInfo? _newest(String platform) {
+  ArtifactInfo? _newest(String platform, bool Function(ArtifactInfo) installs) {
     ArtifactInfo? best;
     for (final a in artifacts) {
-      if (a.platform.toLowerCase() != platform) continue;
+      if (a.platform.toLowerCase() != platform || !installs(a)) continue;
       if (best == null || a.createdAt.isAfter(best.createdAt)) best = a;
     }
     return best;

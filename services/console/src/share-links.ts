@@ -172,16 +172,19 @@ export function apkDownloadName(p: {
   return `${parts.join("-")}.apk`;
 }
 
-/** The installer's rule: the newest Android build when it is an APK. */
+/**
+ * The newest Android APK among `artifacts` (newest first): a newer AAB must
+ * not hide it (`newestArtifactsPerPlatform` keeps both).
+ */
 export function installableAndroid(artifacts: PublicArtifact[]) {
-  const a = artifacts.find((x) => x.platform === "android");
-  return a && /\.apk$/i.test(filenameOf(a)) ? a : undefined;
+  return artifacts.find(
+    (x) => x.platform === "android" && /\.apk$/i.test(filenameOf(x)),
+  );
 }
 
-/** The newest iOS build when it carries an ad-hoc install URL. */
+/** The newest iOS build with an ad-hoc install URL; an App Store IPA never hides it. */
 export function installableIos(artifacts: PublicArtifact[]) {
-  const a = artifacts.find((x) => x.platform === "ios");
-  return a?.ios ? a : undefined;
+  return artifacts.find((x) => x.platform === "ios" && x.ios);
 }
 
 /**

@@ -50,7 +50,8 @@ const onIosDevice = (): boolean =>
  * The build this device should take (the route lists the newest build per
  * platform, newest first): an iPhone/iPad gets the ad-hoc iOS build it can
  * install over the air, or nothing (an APK is no use there); anything else
- * the newest build that is not iOS, falling back to the newest of all.
+ * the newest APK (a newer AAB installs nowhere), then the newest build that
+ * is not iOS, falling back to the newest of all.
  */
 export const latestDownload = (
   list: InstallerList | undefined,
@@ -58,7 +59,11 @@ export const latestDownload = (
 ): InstallerDownload | undefined => {
   const d = list?.downloads;
   if (ios) return d?.find((x) => x.ios);
-  return d?.find((x) => x.platform !== "ios") ?? d?.[0];
+  return (
+    d?.find((x) => x.platform === "android" && /\.apk$/i.test(x.filename)) ??
+    d?.find((x) => x.platform !== "ios") ??
+    d?.[0]
+  );
 };
 
 /**

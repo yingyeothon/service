@@ -654,6 +654,12 @@ describe("catalog listings — reading", () => {
       latestArtifact: expect.objectContaining({ id: "s_a2" }) as unknown,
       applicationIds: ["s.release", "s.ios", "s.debug"],
       bundleIds: ["s.bundle"],
+      // Every platform's newest build: the detail screen of a listing row
+      // shows them all, not only the newest overall.
+      artifacts: [
+        expect.objectContaining({ id: "s_a2" }) as unknown,
+        expect.objectContaining({ id: "s_i1" }) as unknown,
+      ],
     });
     expect(parse(list).teams).toEqual([
       { id: viewer.teamId, name: "viewer-team", role: "owner" },

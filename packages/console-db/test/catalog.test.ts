@@ -469,6 +469,59 @@ export function catalogContract(
     expect(await db.newestArtifactsPerPlatform(["p3"])).toEqual([]);
   });
 
+  it("newestArtifactsPerPlatform: a newer uninstallable build keeps the installable one", async () => {
+    const db = await make();
+    await db.insertApp(app("s1"));
+    await db.insertApp(app("o1"));
+    const ipa = (
+      id: string,
+      appId: string,
+      at: number,
+      distribution_method: string,
+    ) => ({
+      ...art(id, appId, at),
+      platform: "ios" as const,
+      url: `https://cdn.example/${id}.ipa`,
+      tags: { version: "1.0.0", distribution_method },
+    });
+    const aab = (id: string, appId: string, at: number) => ({
+      ...art(id, appId, at),
+      url: `https://cdn.example/${id}.AAB`,
+    });
+    // An app whose IPA came after its APK: both platforms' winners.
+    await db.insertArtifact(art("s-apk", "s1", 10));
+    await db.insertArtifact(ipa("s-adhoc", "s1", 20, "ad-hoc"));
+    // The App Store IPA after the ad-hoc one, an AAB after the APK.
+    await db.insertArtifact(art("o-apk-old", "o1", 1));
+    await db.insertArtifact(art("o-apk", "o1", 2));
+    // A debug APK is never the published installable build.
+    await db.insertArtifact({
+      ...art("o-debug", "o1", 2),
+      tags: { version: "1.0.0", build_type: "debug" },
+    });
+    await db.insertArtifact(aab("o-aab", "o1", 3));
+    await db.insertArtifact(ipa("o-adhoc", "o1", 4, "ad-hoc"));
+    await db.insertArtifact(ipa("o-store", "o1", 5, "app-store"));
+    const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+    expect(ids(await db.newestArtifactsPerPlatform(["s1"]))).toEqual([
+      "s-adhoc",
+      "s-apk",
+    ]);
+    expect(ids(await db.newestArtifactsPerPlatform(["o1"]))).toEqual([
+      "o-store",
+      "o-adhoc",
+      "o-aab",
+      "o-apk",
+    ]);
+    expect(
+      ids(
+        await db.newestArtifactsPerPlatform(["o1", "s1"], {
+          platform: "ios",
+        }),
+      ),
+    ).toEqual(["s-adhoc", "o-store", "o-adhoc"]);
+  });
+
   it("pending uploads: lifecycle and expiry sweep", async () => {
     const db = await make();
     await db.insertApp(app("a1"));

@@ -24,6 +24,9 @@ class AppInfo {
   /// See [RemoteApp.picture].
   final AppPicture? picture;
 
+  /// See [RemoteApp.builds].
+  final List<ArtifactInfo> builds;
+
   AppInfo({
     required this.id,
     required this.name,
@@ -36,6 +39,7 @@ class AppInfo {
     this.shared = false,
     this.topic,
     this.picture,
+    this.builds = const <ArtifactInfo>[],
   });
 
   String get version => latestArtifact.comparableVersion;

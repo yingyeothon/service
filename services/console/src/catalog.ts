@@ -576,19 +576,27 @@ export function createCatalogRoutes({
    * instead of one `/artifacts` round trip per app — the newest artifact
    * (`platform` narrows), every distinct `application_id` and every distinct
    * iOS `bundle_id`. Build variants install under different ids, so an
-   * installer must probe every id the app ever shipped.
+   * installer must probe every id the app ever shipped. `artifacts` is the
+   * newest build per platform plus the newest installable one
+   * (`newestArtifactsPerPlatform`): `latestArtifact` alone is one build of
+   * any platform under no filter, and a newer App Store IPA or AAB hides the
+   * build a device installs (docs/decisions.md *Console app and push on
+   * iOS* #2).
    */
   async function withSummary<V extends { id: string }>(
     apps: V[],
     platform: CatalogPlatform | undefined,
   ) {
+    const filter = platform ? { platform } : {};
+    const ids = apps.map((a) => a.id);
+    const per = new Map<string, ReturnType<typeof artifactView>[]>();
+    for (const a of await catalog.newestArtifactsPerPlatform(ids, filter)) {
+      const list = per.get(a.appId) ?? [];
+      list.push(artifactView(a));
+      per.set(a.appId, list);
+    }
     const summary = new Map(
-      (
-        await catalog.summarizeArtifacts(
-          apps.map((a) => a.id),
-          platform ? { platform } : {},
-        )
-      ).map((s) => [
+      (await catalog.summarizeArtifacts(ids, filter)).map((s) => [
         s.appId,
         {
           latestArtifact: artifactView(s.latest),
@@ -604,6 +612,7 @@ export function createCatalogRoutes({
         applicationIds: [],
         bundleIds: [],
       }),
+      artifacts: per.get(app.id) ?? [],
     }));
   }
 

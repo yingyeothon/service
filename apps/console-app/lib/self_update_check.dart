@@ -65,8 +65,12 @@ Map<String, dynamic>? pickLatestConsoleDownload(
       if (links == null || Uri.tryParse(links.manifestUrl)?.scheme != 'https') {
         continue;
       }
-    } else if (Uri.tryParse(row['url'] as String)?.scheme != 'https') {
-      continue;
+    } else {
+      final uri = Uri.tryParse(row['url'] as String);
+      // Only an APK installs; the route may list a newer AAB beside it.
+      if (uri?.scheme != 'https' || !uri!.path.toLowerCase().endsWith('.apk')) {
+        continue;
+      }
     }
     final appId = row[ios ? 'bundleId' : 'applicationId'];
     if (appId is String && appId.isNotEmpty && appId != packageName) continue;

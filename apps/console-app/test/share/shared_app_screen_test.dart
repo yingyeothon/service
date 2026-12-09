@@ -87,11 +87,24 @@ void main() {
     expect(find.widgetWithText(FilledButton, '설치'), findsOneWidget);
   });
 
-  testWidgets('a newest .aab means no Android install', (tester) async {
+  testWidgets('a newer .aab keeps the APK installable', (tester) async {
     final client = MockClient(
       (r) async => jsonResponse(
         _shared([
           _artifact('a_apk', 'android', 'game.apk'),
+          _artifact('a_aab', 'android', 'game.aab', createdAt: 1790000900),
+        ]),
+      ),
+    );
+    await pump(tester, client);
+
+    expect(find.widgetWithText(FilledButton, '설치'), findsOneWidget);
+  });
+
+  testWidgets('only an .aab means no Android install', (tester) async {
+    final client = MockClient(
+      (r) async => jsonResponse(
+        _shared([
           _artifact('a_aab', 'android', 'game.aab', createdAt: 1790000900),
         ]),
       ),

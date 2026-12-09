@@ -545,6 +545,44 @@ describe("catalog apps", () => {
       ],
       bundleIds: ["life.yyt.myapp"],
     });
+    // `artifacts` keeps each platform's newest build, so the APK the newer
+    // IPA hides from `latestArtifact` is still there; an App Store IPA
+    // after an ad-hoc one keeps the ad-hoc one too.
+    await h.catalog.insertArtifact({
+      id: "art_adhoc",
+      appId: app.id,
+      platform: "ios",
+      url: "https://dev-d.yyt.life/art_adhoc.ipa",
+      tags: { version: "4", distribution_method: "ad-hoc" },
+      createdAt: NOW_SEC + 6,
+    });
+    await h.catalog.insertArtifact({
+      id: "art_store",
+      appId: app.id,
+      platform: "ios",
+      url: "https://dev-d.yyt.life/art_store.ipa",
+      tags: { version: "4", distribution_method: "app-store" },
+      createdAt: NOW_SEC + 7,
+    });
+    const builds = async (query: Record<string, string>) =>
+      (
+        (await list(query)).find((a) => a.id === app.id) as unknown as {
+          artifacts: Array<{ id: string; ios?: unknown }>;
+        }
+      ).artifacts.map((a) => [a.id, a.ios !== undefined]);
+    expect(await builds({ artifacts: "summary" })).toEqual([
+      ["art_store", false],
+      ["art_adhoc", true],
+      ["art_new", false],
+    ]);
+    expect(await builds({ artifacts: "summary", platform: "android" })).toEqual(
+      [["art_new", false]],
+    );
+    expect(
+      (await list({ artifacts: "summary", platform: "android" })).find(
+        (a) => a.id === bare.id,
+      ),
+    ).toMatchObject({ artifacts: [] });
     expect(
       (
         await h.app(

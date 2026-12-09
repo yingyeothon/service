@@ -551,6 +551,47 @@ describe("catalog share links", () => {
     expect(list.publicUrl).toMatch(new RegExp(`/i/${app.id}$`));
   });
 
+  it("a public page keeps the installable builds behind a newer AAB and App Store IPA", async () => {
+    const h = harness();
+    const owner = await h.team("owner", "member", 9222);
+    const app = await makeApp(h, owner);
+    await seedBuilds(h, app.id);
+    await h.catalog.insertArtifact({
+      id: `${app.id}_aab2`,
+      appId: app.id,
+      platform: "android",
+      url: `https://dev-d.yyt.life/apps/${app.id}/u3/app2.aab`,
+      tags: { version: "1.2.4+5" },
+      createdAt: NOW_SEC + 2,
+    });
+    await h.catalog.insertArtifact({
+      id: `${app.id}_store`,
+      appId: app.id,
+      platform: "ios",
+      url: `https://dev-d.yyt.life/apps/${app.id}/u4/Store.ipa`,
+      tags: {
+        version: "1.2.4+5",
+        bundle_id: "life.yyt.game",
+        distribution_method: "app-store",
+      },
+      createdAt: NOW_SEC + 3,
+    });
+    h.clock.tick(1);
+    await h.app(
+      ev("PUT", `/catalog/apps/${app.id}/listing`, {
+        headers: owner.cookie,
+        body: { title: "Game", audience: "public" },
+      }),
+    );
+    const html = (await page(h, app.id)).body as string;
+    expect(html).toContain(
+      `href="https://dev-d.yyt.life/apps/${app.id}/u1/app-release.apk"`,
+    );
+    expect(html).toContain("itms-services://?action=download-manifest");
+    expect(html).not.toContain("app2.aab");
+    expect(html).not.toContain("Store.ipa");
+  });
+
   it("asks a seatless admin for a reason and audits it (decision #12)", async () => {
     const h = harness();
     const owner = await h.team("owner", "member", 9241);

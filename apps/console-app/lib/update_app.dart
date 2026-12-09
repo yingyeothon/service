@@ -54,6 +54,10 @@ class UpdaterApp extends StatefulWidget {
 
 class _UpdaterAppState extends State<UpdaterApp> {
   List<AppInfo>? apps;
+
+  /// The filter [apps] was loaded with; the detail screen reads under it,
+  /// not under a filter switched since whose reload has not landed.
+  CatalogPlatform? _appsPlatform;
   String? errorMessage;
   final TextEditingController _searchController = TextEditingController();
   Timer? _debounceTimer;
@@ -129,6 +133,7 @@ class _UpdaterAppState extends State<UpdaterApp> {
       }
       setState(() {
         apps = infos;
+        _appsPlatform = platform;
         errorMessage = null;
       });
       onAppsLoaded?.call(infos, platform);
@@ -324,7 +329,7 @@ class _UpdaterAppState extends State<UpdaterApp> {
               apps: filteredApps,
               authState: widget.authState,
               onAppsChanged: checkUpdates,
-              platform: _platform.value,
+              platform: _appsPlatform ?? _platform.value,
             ),
         ],
       ),

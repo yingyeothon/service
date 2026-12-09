@@ -113,8 +113,11 @@ class ArtifactInfo {
   String get installId => isIos ? bundleId : applicationId;
 
   bool get isInstallableAndroidApk {
+    // The file decides, like the server's `.apk` rule; the tag covers a URL
+    // without an extension.
     return platform.toLowerCase() == 'android' &&
-        packageType.toLowerCase() == 'apk';
+        (packageType.toLowerCase() == 'apk' ||
+            fileName.toLowerCase().endsWith('.apk'));
   }
 
   /// An APK on Android, an iOS build with an OTA link on iOS; nothing else

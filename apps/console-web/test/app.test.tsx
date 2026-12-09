@@ -315,6 +315,25 @@ describe("installer downloads", () => {
     expect(screen.queryByText(/The iOS app is an ad-hoc build/)).toBeNull();
   });
 
+  it("offers the APK, not a newer AAB the route lists beside it", async () => {
+    vi.mocked(mockApi.me).mockResolvedValue(member as never);
+    vi.mocked(mockApi.installerDownloads).mockResolvedValue([
+      {
+        ...builds[1]!,
+        url: "https://d.example/installer-1.2.2.aab",
+        filename: "installer-1.2.2.aab",
+        version: "1.2.2+16",
+        createdAt: 1_787_757_800,
+      },
+      ...builds,
+    ]);
+    mount("/");
+    const btn = await screen.findByRole("link", {
+      name: /Download installer v1\.2\.0\+14/,
+    });
+    expect(btn.getAttribute("href")).toBe(builds[1]!.url);
+  });
+
   it("offers an iPhone the iOS build's install link", async () => {
     const ua = vi
       .spyOn(navigator, "userAgent", "get")

@@ -102,6 +102,21 @@ void main() {
       }, packageName: pkg),
       isNull,
     );
+    // A newer AAB listed beside the APK installs nowhere.
+    expect(
+      pickLatestConsoleDownload({
+        'downloads': [
+          {
+            'url': 'https://cdn.example/console-2.0.0.aab',
+            'platform': 'android',
+            'version': '2.0.0+30',
+            'applicationId': pkg,
+          },
+          ...(downloads['downloads'] as List),
+        ],
+      }, packageName: pkg)!['version'],
+      '1.5.0+18',
+    );
   });
 
   test('reports an update when the server build is newer', () async {

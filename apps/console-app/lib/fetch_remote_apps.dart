@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:yyt_console/app_home.dart';
 import 'package:yyt_console/app_picture.dart';
 import 'package:yyt_console/artifact_info.dart';
+import 'package:yyt_console/artifact_version_group.dart';
 import 'package:yyt_console/auth/auth_config.dart';
 import 'package:yyt_console/catalog_platform.dart';
 import 'package:yyt_console/remote_app.dart';
@@ -219,9 +220,40 @@ String? _topicOf(Map<String, dynamic> row) => switch (row['topic']) {
   _ => null,
 };
 
-/// Builds an app from the `artifacts=summary` view; apps whose newest
-/// artifact is not of [platform] (none, or an older console that ignored the
-/// filter) are skipped.
+/// A row's `artifacts` (per platform the newest and the newest installable
+/// build), dropping entries that do not parse.
+List<ArtifactInfo> _builds(Object? raw) => [
+  for (final a in (raw as List<dynamic>? ?? const []))
+    if (a is Map<String, dynamic>)
+      if (_artifactOrNull(a) case final info?) info,
+];
+
+ArtifactInfo? _artifactOrNull(Map<String, dynamic> json) {
+  try {
+    return ArtifactInfo.fromJson(json);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The row's build under [platform] ([representativeArtifact] over its
+/// `artifacts`), else its `latestArtifact` when that matches — the only
+/// build an older console sends.
+ArtifactInfo? _rowArtifact(
+  List<ArtifactInfo> builds,
+  Object? latestJson,
+  CatalogPlatform platform,
+) {
+  final chosen = representativeArtifact(builds, platform);
+  if (chosen != null) return chosen;
+  if (latestJson is! Map<String, dynamic>) return null;
+  final latest = ArtifactInfo.fromJson(latestJson);
+  return platform.matches(latest.platform) ? latest : null;
+}
+
+/// Builds an app from the `artifacts=summary` view; apps without a build of
+/// [platform] (none, or an older console that ignored the filter) are
+/// skipped.
 RemoteApp? _toRemoteApp(
   Map<String, dynamic> appJson,
   CatalogPlatform platform,
@@ -229,17 +261,14 @@ RemoteApp? _toRemoteApp(
   final id = appJson['id'] as String?;
   final name = appJson['name'] as String?;
   final packageName = appJson['path'] as String?;
-  final latestJson = appJson['latestArtifact'];
-  if (id == null ||
-      name == null ||
-      packageName == null ||
-      latestJson is! Map<String, dynamic>) {
-    return null;
-  }
-  final latestArtifact = ArtifactInfo.fromJson(latestJson);
-  if (!platform.matches(latestArtifact.platform)) {
-    return null;
-  }
+  if (id == null || name == null || packageName == null) return null;
+  final builds = _builds(appJson['artifacts']);
+  final latestArtifact = _rowArtifact(
+    builds,
+    appJson['latestArtifact'],
+    platform,
+  );
+  if (latestArtifact == null) return null;
   final shared = appJson['access'] == 'listing';
   final listing = appJson['listing'];
   // A listing row shows under the title its team chose, like the browse tab.
@@ -261,6 +290,10 @@ RemoteApp? _toRemoteApp(
     shared: shared,
     topic: _topicOf(appJson),
     picture: AppPicture.fromAppJson(appJson),
+    builds: [
+      for (final b in builds)
+        if (platform.matches(b.platform)) b,
+    ],
   );
 }
 
@@ -307,24 +340,11 @@ RemoteApp? _toListedApp(Map<String, dynamic> row, CatalogPlatform platform) {
   final id = row['appId'] as String?;
   final title = row['title'] as String?;
   if (id == null || title == null) return null;
-  // The matching entry of the per-platform list, whatever the newest build
-  // overall is; `latestArtifact` is the fallback for an older console.
-  final artifacts = [
-    for (final a in (row['artifacts'] as List<dynamic>? ?? const []))
-      if (a is Map<String, dynamic>) ArtifactInfo.fromJson(a),
-  ];
-  ArtifactInfo? latest;
-  for (final a in artifacts) {
-    if (!platform.matches(a.platform)) continue;
-    if (latest == null || a.createdAt.isAfter(latest.createdAt)) latest = a;
-  }
-  final latestJson = row['latestArtifact'];
-  if (latest == null && latestJson is Map<String, dynamic>) {
-    latest = ArtifactInfo.fromJson(latestJson);
-  }
-  if (latest == null || !platform.matches(latest.platform)) {
-    return null;
-  }
+  // The per-platform list decides, whatever the newest build overall is;
+  // `latestArtifact` is the fallback for an older console.
+  final builds = _builds(row['artifacts']);
+  final latest = _rowArtifact(builds, row['latestArtifact'], platform);
+  if (latest == null) return null;
   final applicationIds = _ids(row['applicationIds']);
   final bundleIds = _ids(row['bundleIds']);
   final ids = latest.isIos ? bundleIds : applicationIds;
@@ -346,5 +366,9 @@ RemoteApp? _toListedApp(Map<String, dynamic> row, CatalogPlatform platform) {
     shared: true,
     topic: _topicOf(row),
     picture: AppPicture.fromAppJson(row),
+    builds: [
+      for (final b in builds)
+        if (platform.matches(b.platform)) b,
+    ],
   );
 }

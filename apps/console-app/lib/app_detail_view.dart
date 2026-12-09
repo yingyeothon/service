@@ -118,9 +118,12 @@ class _AppDetailViewState extends State<AppDetailView>
       }
 
       // A shared app is read through its listing: the artifact history is
-      // the team's (404 to a viewer), so the newest build is the whole list.
+      // the team's (404 to a viewer), so the builds the row carries — per
+      // platform the newest and the newest installable one — are the whole
+      // list, never only the newest overall (which may be another
+      // platform's).
       final artifacts = widget.app.shared
-          ? [widget.app.latestArtifact]
+          ? sharedAppArtifacts(widget.app, _platform)
           : await fetchAppArtifacts(
               appId: widget.app.id,
               token: token,
@@ -633,6 +636,16 @@ class _AppDetailViewState extends State<AppDetailView>
       ],
     );
   }
+}
+
+/// What a shared app's detail screen lists under [platform]: the row's
+/// builds of [platform], or its one build from a console that sends none.
+List<ArtifactInfo> sharedAppArtifacts(AppInfo app, CatalogPlatform platform) {
+  final builds = [
+    for (final b in app.builds)
+      if (platform.matches(b.platform)) b,
+  ];
+  return builds.isNotEmpty ? builds : [app.latestArtifact];
 }
 
 /// The detail screen's empty state for [platform].

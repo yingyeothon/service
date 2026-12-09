@@ -246,6 +246,7 @@ export {
   ARTIFACT_SORT_KEYS,
   createCatalogDb,
   createMemoryCatalogDb,
+  isDeviceInstallableArtifact,
   type CatalogAppInput,
   type CatalogAppPatch,
   type CatalogAppRow,

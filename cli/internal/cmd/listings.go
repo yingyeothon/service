@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -294,9 +295,13 @@ func newCatalogListingCommands(a *App, appID appResolver) []*cobra.Command {
 			}
 			rows := make([][]string, 0, len(res.Listings))
 			for _, l := range res.Listings {
+				// A platform may carry two builds (the newest and the newest
+				// installable one); name it once.
 				platforms := make([]string, 0, len(l.Artifacts))
 				for _, art := range l.Artifacts {
-					platforms = append(platforms, art.Platform)
+					if !slices.Contains(platforms, art.Platform) {
+						platforms = append(platforms, art.Platform)
+					}
 				}
 				rows = append(rows, []string{
 					l.AppID, l.Title, output.Str(l.TeamName), l.Audience,

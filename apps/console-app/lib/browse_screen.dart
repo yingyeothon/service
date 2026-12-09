@@ -45,6 +45,10 @@ class BrowseScreen extends StatefulWidget {
 
 class _BrowseScreenState extends State<BrowseScreen> {
   List<AppInfo>? apps;
+
+  /// The filter [apps] was loaded with; the detail screen reads under it,
+  /// not under a filter switched since whose reload has not landed.
+  CatalogPlatform? _appsPlatform;
   String? errorMessage;
   bool _refreshing = false;
   final TextEditingController _searchController = TextEditingController();
@@ -105,6 +109,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
       if (!mounted || seq != _loadSeq) return;
       setState(() {
         apps = infos;
+        _appsPlatform = platform;
         errorMessage = null;
       });
       onAppsLoaded?.call(infos, platform);
@@ -241,7 +246,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
               apps: filtered,
               authState: widget.authState,
               onAppsChanged: load,
-              platform: _platform.value,
+              platform: _appsPlatform ?? _platform.value,
             ),
         ],
       ),

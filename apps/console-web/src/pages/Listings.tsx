@@ -83,7 +83,8 @@ function DownloadLink({
 }
 
 /**
- * The newest artifact per platform. One line: the first link inline, the
+ * The newest artifact per platform, plus the newest installable one behind
+ * it (docs/decisions.md *Catalog listings* #1). One line: the first link inline, the
  * rest behind a `+N` disclosure (seven platforms of long versions would
  * otherwise cost the whole column budget — measured at 732 px).
  */

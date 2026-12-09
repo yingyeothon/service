@@ -34,6 +34,33 @@ ArtifactInfo? latestInstallableArtifact(Iterable<ArtifactInfo> artifacts) {
   return latest;
 }
 
+/// The build a row stands for under [filter]: the newest of the matching
+/// [builds] this device installs, else the newest matching one; `null` when
+/// none matches. Under `all` a newer build of another platform must not
+/// replace the one this device installs, nor, under one platform, a newer
+/// App Store IPA or AAB the ad-hoc IPA or the APK.
+ArtifactInfo? representativeArtifact(
+  Iterable<ArtifactInfo> builds,
+  CatalogPlatform filter,
+) {
+  final matching = [
+    for (final a in builds)
+      if (filter.matches(a.platform)) a,
+  ];
+  // A release build first: a debug one is the team's own.
+  final installable =
+      latestInstallableArtifact(
+        matching.where((a) => a.buildType != 'debug'),
+      ) ??
+      latestInstallableArtifact(matching);
+  if (installable != null) return installable;
+  ArtifactInfo? newest;
+  for (final a in matching) {
+    if (newest == null || _compareUploadOrder(a, newest) > 0) newest = a;
+  }
+  return newest;
+}
+
 /// Whether the detail screen offers [artifact] for install: it must install
 /// on this device, and on iOS only the newest version is offered — whether
 /// iOS installs a lower build over a higher one is unverified (todo/79).

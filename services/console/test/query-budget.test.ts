@@ -180,10 +180,10 @@ describe("query budget", () => {
     });
   });
 
-  it("the console app's whole list is one request of seven repository calls", async () => {
-    // Eight statements on MariaDB (`summarizeArtifacts` runs two: the newest
-    // artifact, then the application and bundle ids in one), whatever
-    // the number of teams.
+  it("the console app's whole list is one request of nine repository calls", async () => {
+    // Ten statements on MariaDB (`summarizeArtifacts` runs two: the newest
+    // artifact, then the application and bundle ids in one; plus the
+    // per-platform builds), whatever the number of teams.
     const h = harness();
     const alice = await h.team("alice", "member", 9101);
     const bob = await h.team("bob", "member", 9102);
@@ -219,6 +219,8 @@ describe("query budget", () => {
       "team.findProjectNamesByIds": 1,
       "team.findTeamNamesByIds": 1,
       "catalog.summarizeArtifacts": 1,
+      // The newest and newest installable build per platform, in one query.
+      "catalog.newestArtifactsPerPlatform": 1,
     });
   });
   it("an asset presign reads totals, never a bundle's rows", async () => {

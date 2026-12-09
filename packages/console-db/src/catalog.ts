@@ -273,6 +273,9 @@ export interface CatalogDb {
   ): Promise<CatalogArtifactSummary[]>;
   /**
    * The newest artifact of every `(app, platform)` pair among `appIds`,
+   * plus the newest one a device installs (`isDeviceInstallableArtifact`)
+   * when a newer build is not — an App Store IPA or an AAB uploaded later
+   * must not hide the ad-hoc IPA or the APK. At most two rows per pair,
    * newest first — what a listing publishes (docs/decisions.md *Catalog
    * listings* #1). One query, like `summarizeArtifacts`.
    */
@@ -297,6 +300,34 @@ export interface CatalogDb {
   /** Hard-deletes rows whose `expires_at` passed and are not completed. */
   deleteExpiredUploads(now: number): Promise<number>;
 }
+
+/**
+ * Whether the artifact is one a reader installs from its link: an Android
+ * `.apk` that is not a debug build (debug builds are the owner's own and
+ * never published, docs/decisions.md *Debug builds are the owner's own*),
+ * or an iOS ad-hoc build (the one `artifactView` gives OTA links). The SQL
+ * twin is `INSTALLABLE_SQL`; the console app's twin is
+ * `ArtifactInfo.isInstallableOn`.
+ */
+export function isDeviceInstallableArtifact(
+  a: Pick<CatalogArtifactRow, "platform" | "url" | "tags">,
+): boolean {
+  if (a.platform === "android")
+    return /\.apk$/i.test(a.url) && a.tags.build_type !== "debug";
+  if (a.platform === "ios") return a.tags.distribution_method === "ad-hoc";
+  return false;
+}
+
+/** `isDeviceInstallableArtifact` over `catalog_artifacts` columns. */
+const INSTALLABLE_SQL = Prisma.sql`case
+  when platform = 'android' and lower(url) like '%.apk'
+    and coalesce(json_unquote(json_extract(tags_json, '$.build_type')), '')
+      <> 'debug'
+    then 1
+  when platform = 'ios'
+    and json_unquote(json_extract(tags_json, '$.distribution_method')) = 'ad-hoc'
+    then 1
+  else 0 end`;
 
 function parseTags(json: string): Record<string, string> {
   try {
@@ -652,18 +683,26 @@ export function createCatalogDb(prisma: PrismaClient): CatalogDb {
             ? Prisma.sql` and platform = ${filter.platform}`
             : Prisma.empty
         }`;
-        // Same shape as `summarizeArtifacts`' winner query, partitioned on
-        // the platform too; the join reads the winners by primary key.
+        // Same shape as `summarizeArtifacts`' winner query, ranked twice:
+        // per platform (the newest build) and per platform and
+        // installability (the newest installable build); the join reads the
+        // winners by primary key.
         const rows = await prisma.$queryRaw<
           Parameters<typeof toArtifact>[0][]
         >`select a.id, a.app_id, a.platform, a.url, a.object_key, a.size, a.hash,
                  a.tags_json, a.created_at
-          from (select id, row_number() over (
-                  partition by app_id, platform
-                  order by created_at desc, id desc) as rn
-                from catalog_artifacts where ${where}) t
+          from (select id, inst,
+                  row_number() over (
+                    partition by app_id, platform
+                    order by created_at desc, id desc) as rn,
+                  row_number() over (
+                    partition by app_id, platform, inst
+                    order by created_at desc, id desc) as rn_inst
+                from (select id, app_id, platform, created_at,
+                        ${INSTALLABLE_SQL} as inst
+                      from catalog_artifacts where ${where}) c) t
           join catalog_artifacts a on a.id = t.id
-          where t.rn = 1
+          where t.rn = 1 or (t.inst = 1 and t.rn_inst = 1)
           order by a.created_at desc, a.id desc`;
         return rows.map(toArtifact);
       }),
@@ -935,9 +974,12 @@ export function createMemoryCatalogDb(
         .sort(artifactsNewestFirst)
         .filter((a) => {
           const k = `${a.appId}/${a.platform}`;
-          if (seen.has(k)) return false;
+          const ki = `${k}/installable`;
+          const newest = !seen.has(k);
+          const installable = isDeviceInstallableArtifact(a) && !seen.has(ki);
           seen.add(k);
-          return true;
+          if (isDeviceInstallableArtifact(a)) seen.add(ki);
+          return newest || installable;
         })
         .map((a) => ({ ...a, tags: { ...a.tags } }));
     },
