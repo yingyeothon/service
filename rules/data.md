@@ -1,6 +1,6 @@
 # Data
 
-> Storage is self-hosted MariaDB + Redis (host and account details live only in the local private ops repo `yyt-stateful` — never in this public repo). The previous sqlite-on-S3 + Upstash design was removed on 2026-08-22.
+> Storage is self-hosted MariaDB + Redis (host and account details live only in the local private ops repo `yyt-stateful` — never in this public repo).
 
 ## Accounts and environments
 

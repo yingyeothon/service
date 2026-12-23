@@ -4,7 +4,7 @@
 
 1. Make the change testable and cover new/changed behavior with vitest (or `go test` for the CLI).
 2. Manually verify on the `dev` stage with curl/wscat or `scripts/smoke/*` (see `manual-verification.md`).
-3. Run three fresh-context subagents to adversarially review the change (correctness, security, operability).
+3. Have fresh-context subagents adversarially review the change (correctness, security, operability): three, one lens each, when it touches code, tests, configuration, a hook, CI or deployment, or changes what a security or deployment rule requires; one, covering all three lenses, when it touches only documentation, `rules/` or comments.
 4. Apply the review feedback.
 5. Record reusable lessons in `rules/*.md`; update `rules/index.md` if files changed. Update `todo/index.md` (status table, progress log with absolute date, next work) and tick the area checklist.
 6. Commit to `main` with an imperative message and push to `origin` (`git@github.com:yingyeothon/service.git`). No PRs unless branch protection appears.
