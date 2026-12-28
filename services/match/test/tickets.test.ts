@@ -57,6 +57,21 @@ describe("ticket API: who may call it", () => {
     expect((await submit(h, "user-123")).statusCode).toBe(200);
   });
 
+  it("a guest cannot queue: its cooldown would be one new id away", async () => {
+    const h = buildDeferred();
+    await h.seed();
+    const bearer = await jwtOf(U(1), { clock: h.clock, guest: true });
+    const r = await h.call("POST", `/m/${CH}/ticket`, U(1), { bearer });
+    expect(r.statusCode).toBe(403);
+    expect(bodyOf(r)).toMatchObject({
+      error: { code: "forbidden", details: { reason: "guest_refused" } },
+    });
+    expect(h.kicks).toEqual([]);
+    // Nothing was stored: the same subject as a signed-in player has no ticket.
+    expect((await h.call("GET", `/m/${CH}/ticket`, U(1))).statusCode).toBe(404);
+    expect((await submit(h, U(1))).statusCode).toBe(200);
+  });
+
   it("the user id is the verified claim: one player cannot read another's ticket", async () => {
     const h = buildDeferred();
     await h.seed();

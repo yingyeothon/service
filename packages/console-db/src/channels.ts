@@ -227,6 +227,8 @@ export interface LobbyChannelConfig {
    * Absent = the whole zone is in range (the `maxPeers` cut still applies).
    */
   aoi?: { range: number };
+  /** Live sockets of this channel at once (1–256). Absent = only the gateway's own cap. */
+  maxConnections?: number;
 }
 
 /**
@@ -237,6 +239,8 @@ export interface LobbyChannelConfig {
  */
 export interface QChannelConfig {
   authChannelId: string;
+  /** As `LobbyChannelConfig.maxConnections`. */
+  maxConnections?: number;
 }
 
 /** `secret_json` of topic/match channels. */

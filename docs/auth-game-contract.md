@@ -138,7 +138,7 @@ POST /c/{ch}/guest   {"guestSecret": "<43 characters>"}   → 200 {"jwt", "userI
 - `guestSecret` is 32 bytes from a cryptographic random source, base64url without padding. Generate it once, store it on the device, send the same string every time: same secret, same `userId`. It is the player's only credential, so keep it out of URLs, logs and crash reports.
 - The token is an ordinary channel token plus the claim `guest: true`. There is no refresh: send the same request again before or after `exp`.
 - `GET /c/{ch}/verify` answers `{userId, exp, channelId, guest}`.
-- topic, match and the gateway take the token like any other. The state stack answers a guest's `GET` and refuses every other method with 403, `details.reason: "guest_read_only"`.
+- topic, live match and the gateway take the token like any other. A deferred match channel refuses a guest's `POST …/ticket` with 403, `details.reason: "guest_refused"`. The state stack answers a guest's `GET` and refuses every other method with 403, `details.reason: "guest_read_only"`.
 
 | Status | Body                                                                      | Meaning                                                    | Client                                        |
 | ------ | ------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------- |

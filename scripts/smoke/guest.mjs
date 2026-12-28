@@ -3,7 +3,7 @@
 // issue, same secret = same player, refusals and CORS, a guest and a
 // non-guest in one gateway party, state reads but no writes, then a flood of
 // sign-ins that must leave `/verify` alone and end in the address limit.
-// Usage: scripts/smoke/guest.mjs <authBase> <debugKey> <consoleBase> <stateBase> <gatewayWsUrl>
+// Usage: scripts/smoke/guest.mjs <authBase> <debugKey> <consoleBase> <stateBase> <gatewayWsUrl> <matchApiUrl>
 // auth and console must be deployed on dev with `--param debugHooks=1`.
 // The last part spends this address's 10-minute budget: a rerun has to wait
 // for the next window. Never prints tokens or secrets.
@@ -19,11 +19,18 @@ import {
   wsConnector,
 } from "./_lib.mjs";
 
-const [authBase, debugKey, consoleBase, stateBase, gwArg] =
+const [authBase, debugKey, consoleBase, stateBase, gwArg, matchBase] =
   process.argv.slice(2);
-if (!authBase || !debugKey || !consoleBase || !stateBase || !gwArg) {
+if (
+  !authBase ||
+  !debugKey ||
+  !consoleBase ||
+  !stateBase ||
+  !gwArg ||
+  !matchBase
+) {
   console.error(
-    "usage: guest.mjs <authBase> <debugKey> <consoleBase> <stateBase> <gatewayWsUrl>",
+    "usage: guest.mjs <authBase> <debugKey> <consoleBase> <stateBase> <gatewayWsUrl> <matchApiUrl>",
   );
   process.exit(2);
 }
@@ -234,7 +241,7 @@ const lobby = await json(`${consoleBase}/projects/${team.prjId}/channels`, {
   body: {
     kind: "lobby",
     name: `guest-${Date.now().toString(36)}`,
-    config: { authChannelId: open, partySizeMax: 2 },
+    config: { authChannelId: open, partySizeMax: 2, maxConnections: 2 },
   },
 });
 check("create lobby", lobby.status === 201, String(lobby.status));
@@ -256,6 +263,17 @@ try {
   p.send({ type: "party.accept", partyId: invite?.partyId });
   const joined = await p.until("party");
   check("one party of two", joined?.members?.length === 2);
+  // The channel's own cap (2) is reached: a third player is refused, a player
+  // of the two may still reconnect.
+  const third = await connect(url, other.body?.jwt).catch(() => null);
+  check("a third connection is over the channel's cap", third === null);
+  third?.close();
+  const back = await connect(url, first.body?.jwt).catch(() => null);
+  check(
+    "a player reconnects to a full channel",
+    (await back?.next())?.userId === first.body?.userId,
+  );
+  back?.close();
   g.close();
   p.close();
 } finally {
@@ -265,6 +283,36 @@ try {
     headers: cookie,
   });
 }
+
+// 7b. match: a deferred channel refuses a guest, not a player
+const match = await json(`${consoleBase}/projects/${team.prjId}/channels`, {
+  method: "POST",
+  headers: cookie,
+  body: {
+    kind: "match",
+    name: `guest-m-${Date.now().toString(36)}`,
+    config: { authChannelId: open, partySize: 2, mode: "deferred" },
+  },
+});
+check("create deferred match", match.status === 201, String(match.status));
+const ticket = (method, token) =>
+  json(`${matchBase}/m/${match.body?.id}/ticket`, {
+    method,
+    headers: { authorization: `Bearer ${token}` },
+  });
+const queued = await ticket("POST", first.body?.jwt);
+check(
+  "deferred match refuses a guest",
+  queued.status === 403 && reason(queued) === "guest_refused",
+  String(queued.status),
+);
+check("and takes a player", (await ticket("POST", player)).status === 200);
+await ticket("DELETE", player);
+await sleep(550);
+await json(`${consoleBase}/channels/${match.body?.id}`, {
+  method: "DELETE",
+  headers: cookie,
+});
 
 // 8. flood: the route throttle answers, `/verify` does not notice
 // `api` is warmed first: a cold start takes 2 s and would be read as the

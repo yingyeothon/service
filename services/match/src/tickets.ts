@@ -51,7 +51,7 @@ const USER_ID = /^[\x21-\x7e]{1,128}$/;
  * The deferred mode's ticket API (`docs/decisions.md` *Match: deferred mode*
  * #1–#2), on the match stack's HTTP API:
  *
- * - `POST   /m/{channelId}/ticket`  store or replace → 200 ticket | 429 cooldown
+ * - `POST   /m/{channelId}/ticket`  store or replace → 200 ticket | 429 cooldown | 403 a guest
  * - `GET    /m/{channelId}/ticket`  → 200 ticket | 404 no ticket
  * - `DELETE /m/{channelId}/ticket`  → 204 (idempotent)
  * - `POST   /m/{channelId}/accept`  → 200 ticket (idempotent)
@@ -70,7 +70,7 @@ export function createTicketHandler({
 }: TicketHandlerOptions): (event: HttpEvent) => Promise<HttpResult> {
   async function player(
     ctx: Pick<RouteContext, "params" | "bearer">,
-  ): Promise<{ ch: MatchChannelPublic; userId: string }> {
+  ): Promise<{ ch: MatchChannelPublic; userId: string; guest: boolean }> {
     const who = await verifyPlayer(
       channels,
       {
@@ -128,7 +128,16 @@ export function createTicketHandler({
       method: "POST",
       path,
       handler: async (ctx) => {
-        const { ch, userId } = await player(ctx);
+        const { ch, userId, guest } = await player(ctx);
+        // The cooldown is per user id, and a guest makes a new id for free: it
+        // could take tickets and never accept (`docs/decisions.md` *Match:
+        // deferred mode* #7). Without a ticket the other routes give it nothing.
+        if (guest && action === "submit")
+          throw new AppError(
+            "forbidden",
+            "guests cannot queue on a deferred channel",
+            { details: { reason: "guest_refused" } },
+          );
         let view: TicketView;
         try {
           view = await serialised(() => deferred[action](ch, userId));

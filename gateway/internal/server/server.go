@@ -78,6 +78,8 @@ type Server struct {
 	wg       sync.WaitGroup
 	shutting bool
 	stop     chan struct{}
+	// live counts the sockets of each channel by seat, for its own cap.
+	live map[string]*channelSockets
 	// handshake limiter per client address, plus a log throttle.
 	buckets   map[string]*bucket
 	lastSweep time.Time
@@ -86,6 +88,46 @@ type Server struct {
 	// `/healthz` into a console Lambda invocation per hit.
 	healthAt      time.Time
 	healthConsole string
+}
+
+func seatOf(gameID, userID string) string { return gameID + "\x00" + userID }
+
+type channelSockets struct {
+	total  int
+	bySeat map[string]int
+}
+
+// admit counts a socket against its channel's cap (0 = none) and reports
+// whether it may open. The caller holds s.mu. A seat with one live socket is
+// let in over the cap: that is a player reconnecting before the old socket
+// was noticed dead, and the new one replaces it. The seat is therefore what a
+// new socket replaces: the user on a lobby, the user in one game on a q
+// channel (`seatOf`).
+func (s *Server) admit(channelID, seat string, limit int) bool {
+	c := s.live[channelID]
+	if c == nil {
+		c = &channelSockets{bySeat: map[string]int{}}
+	}
+	if limit > 0 && c.total >= limit && c.bySeat[seat] != 1 {
+		return false
+	}
+	c.total++
+	c.bySeat[seat]++
+	s.live[channelID] = c
+	return true
+}
+
+func (s *Server) release(channelID, seat string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.live[channelID]
+	c.total--
+	if c.bySeat[seat]--; c.bySeat[seat] == 0 {
+		delete(c.bySeat, seat)
+	}
+	if c.total == 0 {
+		delete(s.live, channelID)
+	}
 }
 
 type bucket struct {
@@ -110,7 +152,7 @@ func New(o Options) *Server {
 	s := &Server{stage: o.Stage, console: o.Console, verifier: o.Verifier, rdb: o.Redis, reg: o.Registry, log: o.Logger,
 		ttl: o.ConfigTTL, limits: o.Limits, maxConns: int64(o.MaxConnections), instance: shortID(), started: time.Now(), now: time.Now,
 		hubs: map[string]*lobby.Hub{}, bridges: map[string]*q.Bridge{}, stop: make(chan struct{}),
-		buckets: map[string]*bucket{}, logAt: map[string]time.Time{}}
+		live: map[string]*channelSockets{}, buckets: map[string]*bucket{}, logAt: map[string]time.Time{}}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -316,9 +358,21 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
 		s.reject(w, http.StatusServiceUnavailable, "gateway is shutting down")
 		return
 	}
+	// Counted here, not beside the global check: the count and the decision
+	// are one step, and only a verified user may hold a channel's slot.
+	seat := seatOf(gameID, id.UserID)
+	if !s.admit(channelID, seat, ch.MaxConnections) {
+		s.mu.Unlock()
+		s.throttledLog("channel-full:"+channelID, slog.LevelWarn, "channel is full", "channel", channelID, "cap", ch.MaxConnections)
+		s.reg.Counters.ConnectionsRejected.Add(1)
+		s.reg.Counters.RejectedChannelFull.Add(1)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": http.StatusText(http.StatusServiceUnavailable), "message": "channel is full"})
+		return
+	}
 	s.wg.Add(1)
 	s.mu.Unlock()
 	defer s.wg.Done()
+	defer s.release(channelID, seat)
 
 	ws, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {

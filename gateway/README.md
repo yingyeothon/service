@@ -18,7 +18,7 @@ contract is a wire format documented here.
 | `GATEWAY_TLS_CERT` / `GATEWAY_TLS_KEY` | no       | in-process TLS; otherwise terminate at a reverse proxy                                           |
 | `GATEWAY_CONFIG_TTL_SEC`               | no       | channel config cache, default 60                                                                 |
 | `GATEWAY_SHUTDOWN_TIMEOUT_SEC`         | no       | SIGTERM drain bound, default 10                                                                  |
-| `GATEWAY_MAX_CONNECTIONS`              | no       | live socket cap, default 64 (the design ceiling is 10 players)                                   |
+| `GATEWAY_MAX_CONNECTIONS`              | no       | live socket cap of the process, default 64; a channel may set its own lower `maxConnections`     |
 | `GATEWAY_LOG_LEVEL`                    | no       | `debug` / `info` / `warn` / `error`                                                              |
 
 The Redis account must span two namespaces (`docs/realtime-gateway-design.md`, key table):
@@ -40,7 +40,8 @@ Endpoints:
   material, so they are not public). Alarm on `counters.aborts`,
   `counters.redisErrors`, `counters.tooSlow` (clients forced to reconnect
   with `4005`), `gauges.outboundQueueMax`, `runtime.sysBytes` against the
-  256 MB cap, and `rejected5xx`; `gauges.flushHoldMaxMicros` says how long a
+  256 MB cap, and `rejected5xx`; a handshake refused by a channel's own
+  `maxConnections` counts in `rejectedChannelFull` instead; `gauges.flushHoldMaxMicros` says how long a
   lobby flush held its lock.
 - `GET /?channel={channelId}[&gameId={gameId}]` — the WebSocket endpoint
   (`x-game-id` is accepted as an alias of `gameId`).
@@ -73,8 +74,16 @@ its start event — one code for both, so a member cannot probe game ids;
 `404` unknown or malformed channel id, or a non-gateway kind; `410`
 expired/disabled channel; `429` more than 10 handshakes in a burst from one
 address (refill 2/s); `502` console or auth unreachable; `503` gateway not
-configured, full, over its auth budget (8 verifies in flight), or shutting
+configured, full (`gateway is full`, or `channel is full` for the channel's
+own `maxConnections`), over its auth budget (8 verifies in flight), or shutting
 down.
+
+A channel's `maxConnections` counts its sockets, whoever holds them. A player
+who already has one socket there (on `q`: in the same game) may open the one
+that replaces it even when the channel is full. The cap comes with the cached
+channel config, so a change reaches new handshakes within
+`GATEWAY_CONFIG_TTL_SEC`; lowering it closes nobody. A browser cannot read the
+status of a refused handshake: a client backs off on any failed connect.
 
 Close codes the gateway sends:
 
@@ -390,8 +399,8 @@ Rules worth knowing before using it:
 
 ## Sessions and keys
 
-One socket per `(kind, channel, user)`: a newer one replaces the older
-(`4000`). A lobby socket and a q socket may coexist. The binding is mirrored to
+One socket per `(kind, channel, user)`, on `q` per game: a newer one replaces
+the older (`4000`), whose undelivered frames are dropped. A lobby socket and a q socket may coexist. The binding is mirrored to
 `gateway:{stage}:session:{kind}:{channelId}:{userId} -> connectionId` (15 min,
 compare-and-delete on release) so the game's HTTP API can see who is online.
 Every key the gateway writes has a TTL; the layout is the key table in `docs/realtime-gateway-design.md`.

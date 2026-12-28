@@ -461,6 +461,7 @@ function LobbyDetails({ c }: { c: Channel }) {
         Starting zone <Code>{cfg.defaultZone}</Code> · relay every{" "}
         {cfg.flushIntervalMs}ms · up to {cfg.rateLimit} msg/s per player · move
         delta ≤ {cfg.maxMoveDelta} · party ≤ {cfg.partySizeMax}
+        {cfg.maxConnections ? ` · connections ≤ ${cfg.maxConnections}` : ""}
       </Text>
       <Text size="sm" c="dimmed">
         Clients connect with a player JWT from the auth channel and are told the
@@ -747,6 +748,11 @@ function QDetails({ c }: { c: Channel }) {
     <>
       <CopyField label="WebSocket URL" value={c.wsUrl ?? ""} />
       <CopyField label="Auth channel" value={cfg.authChannelId} />
+      {cfg.maxConnections && (
+        <Text size="sm" c="dimmed">
+          Connections ≤ {cfg.maxConnections}
+        </Text>
+      )}
       {r && (
         <>
           <CopyBlock

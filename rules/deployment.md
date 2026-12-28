@@ -204,4 +204,7 @@
 - **Guest sign-in rolls out state → auth → console, on each stage** (`docs/decisions.md` _Guest sign-in_): the reader of the claim first, the switch last. Rolling back, in terms of what is live:
   - _state_: the old bundle ignores the claim, so guests can write durable rows. Turning `guest` off on the channels does not help until the issued tokens expire (`tokenTtlSec`, 24 h by default, 30 days at most). Turn the channels off, wait for the last `exp`, then roll back.
   - _console_: the old `PATCH` rebuilds an auth config without `guest`, so any later edit of the channel turns guest sign-in off without a word.
+  - _match_ (since 2026-12-28): the old bundle lets a guest queue on a deferred channel.
+  - _console_ and a gateway channel's `maxConnections`: the old config schemas are strict, so every `yyt channels update` of a capped channel is a 400 (the CLI sends the stored config back), and an edit without the field drops the cap.
+  - _gateway_: an image older than the cap ignores it without a word, while console still shows it. The box pulls `:main`, which moves with each tag, so a rollback pins the previous digest; the restart disconnects everyone. For the same reason release the gateway before console.
   - _auth_: `/guest` answers 404 and nothing else changes. Whether CloudFormation also drops the stage's `RouteSettings` entry was not tested: check `aws apigatewayv2 get-stages` after it.

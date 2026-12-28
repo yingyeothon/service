@@ -95,6 +95,12 @@ func newFixture(t *testing.T) *fixture {
 		case "/gw/channels/q_0123456789abcdef":
 			fmt.Fprintf(w, `{"id":"q_0123456789abcdef","kind":"q","name":"q","expiresAt":9999999999,"config":{"authChannelId":"ch_auth"},"authVerifyUrl":%q,
 			"redis":{"eventKeyPrefix":"game:test:ch_q:event:","queueKeyPrefix":"game:test:ch_q:queue:","lockKeyPrefix":"game:test:ch_q:lock:","awaiterKeyPrefix":"game:test:ch_q:awaiter:","channelPrefix":"game:out:test:ch_q:"}}`, verify)
+		case "/gw/channels/lobby_00000000000000c1":
+			fmt.Fprintf(w, `{"id":"lobby_00000000000000c1","kind":"lobby","name":"l","expiresAt":9999999999,
+			"config":{"authChannelId":"ch_auth","capabilities":{"party":true},"maxConnections":1},"authVerifyUrl":%q}`, verify)
+		case "/gw/channels/q_00000000000000c1":
+			fmt.Fprintf(w, `{"id":"q_00000000000000c1","kind":"q","name":"q","expiresAt":9999999999,"config":{"authChannelId":"ch_auth","maxConnections":1},"authVerifyUrl":%q,
+			"redis":{"eventKeyPrefix":"game:test:ch_c:event:","queueKeyPrefix":"game:test:ch_c:queue:","lockKeyPrefix":"game:test:ch_c:lock:","awaiterKeyPrefix":"game:test:ch_c:awaiter:","channelPrefix":"game:out:test:ch_c:"}}`, verify)
 		// Upstream trouble, one channel id per console answer.
 		case "/gw/channels/lobby_00000000000000a0":
 			w.WriteHeader(410)

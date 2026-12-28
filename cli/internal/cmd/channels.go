@@ -165,6 +165,7 @@ type configFlags struct {
 	defaultZone string
 	mapURL      string
 	maxPeers    int
+	maxConns    int
 	aoiRange    int
 	// push
 	packageName    string
@@ -187,6 +188,19 @@ var lobbyCapFlags = map[string]string{
 	"cap-party": "party",
 	"cap-event": "event",
 	"cap-debug": "debug",
+}
+
+// putMaxConns sets the gateway channel's own socket cap. 0 is sent as 0, not
+// dropped: the server keeps the stored cap when the field is absent.
+func (f *configFlags) putMaxConns(set func(string) bool, m map[string]any, patch bool) error {
+	if !set("max-connections") {
+		return nil
+	}
+	if f.maxConns < 0 || (f.maxConns == 0 && !patch) {
+		return errors.New("--max-connections must be positive")
+	}
+	m["maxConnections"] = f.maxConns
+	return nil
 }
 
 func (f *configFlags) bind(c *cobra.Command) {
@@ -229,6 +243,7 @@ func (f *configFlags) bind(c *cobra.Command) {
 	fl.StringVar(&f.defaultZone, "zone", "", "lobby: zone announced in hello (default lobby)")
 	fl.StringVar(&f.mapURL, "map-url", "", "lobby: immutable map asset URL announced in hello")
 	fl.IntVar(&f.maxPeers, "max-peers", 0, "lobby: nearest peers a player sees, 1..256, always applied (default 64)")
+	fl.IntVar(&f.maxConns, "max-connections", 0, "lobby, q: live sockets this channel may hold at once, 1..256; only useful well below the gateway's own cap of 64 (default none; 0 on update removes it)")
 	fl.IntVar(&f.maxPeers, "aoi-max-peers", 0, "lobby: deprecated alias of --max-peers")
 	_ = fl.MarkDeprecated("aoi-max-peers", "use --max-peers; the cap applies with or without a view range")
 	fl.IntVar(&f.aoiRange, "aoi-range", 0, "lobby: area-of-interest view range in tiles on both axes, 1..256 (default none = whole zone; 0 on update removes it)")
@@ -466,6 +481,9 @@ func (f *configFlags) build(c *cobra.Command, kind string, patch bool) (map[stri
 			}
 			m["maxPeers"] = f.maxPeers
 		}
+		if err := f.putMaxConns(set, m, patch); err != nil {
+			return nil, err
+		}
 		if set("aoi-range") {
 			switch {
 			case f.aoiRange == 0 && patch:
@@ -484,6 +502,9 @@ func (f *configFlags) build(c *cobra.Command, kind string, patch bool) (map[stri
 	case "q":
 		if set("auth-channel") {
 			m["authChannelId"] = f.authChannel
+		}
+		if err := f.putMaxConns(set, m, patch); err != nil {
+			return nil, err
 		}
 		// Everything else a q channel needs (the three Redis prefixes) is
 		// derived from the channel id server-side; there is nothing to pass.
@@ -1001,9 +1022,9 @@ var kindConfigFlags = func() map[string][]string {
 		"lobby": {
 			"auth-channel", "flush-interval-ms", "max-move-delta",
 			"rate-limit", "party-size-max", "zone", "map-url",
-			"max-peers", "aoi-max-peers",
+			"max-peers", "aoi-max-peers", "max-connections",
 		},
-		"q": {"auth-channel"},
+		"q": {"auth-channel", "max-connections"},
 		// `auth` exists only under `yyt push channel` (bindPush).
 		"push": {"auth", "auth-channel", "package", "sender", "service-account", "ios-bundle-id"},
 	}

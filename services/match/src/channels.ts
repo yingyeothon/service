@@ -131,7 +131,7 @@ export async function verifyPlayer(
     cacheMiss?: boolean;
   },
   clock: Clock = systemClock,
-): Promise<{ ch: MatchChannelPublic; userId: string }> {
+): Promise<{ ch: MatchChannelPublic; userId: string; guest: boolean }> {
   const { channelId, bearer, mode } = input;
   if (!ID.test(channelId))
     throw new AppError("bad_request", "channel id required");
@@ -159,5 +159,5 @@ export async function verifyPlayer(
         : "a live channel has no tickets: connect to its WebSocket",
       { details: { reason: "wrong_mode", mode: modeOf(ch) } },
     );
-  return { ch, userId: claims.userId };
+  return { ch, userId: claims.userId, guest: claims.guest };
 }

@@ -323,9 +323,12 @@ export interface LobbyConfig {
   maxPeers?: number;
   /** Optional area-of-interest box in tiles; `maxPeers` inside it is a legacy row (read only). */
   aoi?: { range: number; maxPeers?: number };
+  /** The channel's own socket cap; absent = none. Sent as 0 to remove it. */
+  maxConnections?: number;
 }
 export interface QConfig {
   authChannelId: string;
+  maxConnections?: number;
 }
 /** `q` only: Redis names derived from the channel id, copied into tslib config verbatim. */
 export interface GatewayRedis {

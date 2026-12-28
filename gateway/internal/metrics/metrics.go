@@ -46,12 +46,15 @@ type Counters struct {
 	PresenceRejected atomic.Int64 `json:"presenceRejected"`
 	// Rejected handshakes by HTTP status, so a 401 flood and a 502 storm
 	// look different.
-	Rejected401   atomic.Int64
-	Rejected403   atomic.Int64
-	Rejected404   atomic.Int64
-	Rejected429   atomic.Int64
-	Rejected5xx   atomic.Int64
-	RejectedOther atomic.Int64
+	Rejected401 atomic.Int64
+	Rejected403 atomic.Int64
+	Rejected404 atomic.Int64
+	Rejected429 atomic.Int64
+	Rejected5xx atomic.Int64
+	// A channel at its own `maxConnections`: also a 503, but the cap working
+	// rather than the gateway failing, so not in Rejected5xx.
+	RejectedChannelFull atomic.Int64
+	RejectedOther       atomic.Int64
 }
 
 // Gauges are current values.
@@ -190,6 +193,7 @@ func (r *Registry) snapshot(channels bool) snapshot {
 			"verifyCacheHits":     c.VerifyCacheHits.Load(),
 			"configFetches":       c.ConfigFetches.Load(),
 			"queuePushes":         c.QueuePushes.Load(),
+			"badCommands":         c.BadCommands.Load(),
 			"aborts":              c.Aborts.Load(),
 			"sessionsReplaced":    c.SessionsReplaced.Load(),
 			"redisErrors":         c.RedisErrors.Load(),
@@ -202,6 +206,7 @@ func (r *Registry) snapshot(channels bool) snapshot {
 			"rejected404":         c.Rejected404.Load(),
 			"rejected429":         c.Rejected429.Load(),
 			"rejected5xx":         c.Rejected5xx.Load(),
+			"rejectedChannelFull": c.RejectedChannelFull.Load(),
 			"rejectedOther":       c.RejectedOther.Load(),
 		},
 		Gauges: map[string]int64{

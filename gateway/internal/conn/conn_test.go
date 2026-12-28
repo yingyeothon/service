@@ -254,6 +254,17 @@ func TestOverflowDropsOnlyDroppableFrames(t *testing.T) {
 // End to end: a client that never reads is closed with 4005 once the
 // queue holds only control frames, and the pending frames precede the
 // close frame on the wire.
+// A replaced socket drops its backlog; any other close still delivers it.
+func TestReplacedDropsBacklog(t *testing.T) {
+	for code, want := range map[int]int{CloseReplaced: 0, ClosePolicy: 3} {
+		c := &Conn{signal: make(chan struct{}, 1), queue: make([]queued, 3)}
+		c.Close(code, "x")
+		if got := len(c.queue) - c.head; got != want || c.CloseCode() != code {
+			t.Fatalf("close %d kept %d frames, want %d", code, got, want)
+		}
+	}
+}
+
 func TestTooSlowClosesTheSocket(t *testing.T) {
 	var tooSlow atomic.Int32
 	lim := DefaultLimits()

@@ -446,9 +446,16 @@ const capabilities = z
   .prefault({});
 
 const ZONE = /^[a-z0-9_-]{1,64}$/;
+/**
+ * Live sockets one gateway channel may hold, so that it cannot take the whole
+ * process's share (`docs/decisions.md` *Realtime gateway*). 0 = no cap of its
+ * own. On a PATCH an absent field keeps the stored cap (`withMaxConnections`).
+ */
+const maxConnections = z.number().int().min(0).max(256).optional();
 const lobbyConfig = z
   .object({
     authChannelId,
+    maxConnections,
     capabilities,
     /** Also the `tick` the gateway announces in `hello`; 200 ms matches the dungeon. */
     flushIntervalMs: z.number().int().min(50).max(2000).default(200),
@@ -533,7 +540,25 @@ const lobbyConfig = z
  * typed in: they must match on three sides at once and a mismatch is a silent
  * no-op, so there is exactly one place that computes them.
  */
-const qConfig = z.object({ authChannelId }).strict();
+const qConfig = z.object({ authChannelId, maxConnections }).strict();
+
+/**
+ * The stored form of `maxConnections`: 0 drops it, and on a PATCH an absent
+ * one keeps what the row has. The rest of a gateway config is a full replace,
+ * but a client older than this field (the console app sends every field it
+ * knows) would remove the cap without anyone having asked for it.
+ */
+function withMaxConnections<T extends { maxConnections?: number | undefined }>(
+  { maxConnections: asked, ...rest }: T,
+  storedJson?: string,
+): Omit<T, "maxConnections"> & { maxConnections?: number } {
+  const cap =
+    asked ??
+    (storedJson === undefined
+      ? undefined
+      : (JSON.parse(storedJson) as { maxConnections?: number }).maxConnections);
+  return { ...rest, ...(cap ? { maxConnections: cap } : {}) };
+}
 
 /**
  * A Firebase service-account key as a client sends it: the downloaded file's
@@ -764,8 +789,8 @@ export function buildChannel(
     // and nothing that `rules/data.md` would forbid caching.
     const config =
       kind === "lobby"
-        ? withMapUrl(parse(lobbyConfig, input), opts)
-        : parse(qConfig, input);
+        ? withMapUrl(withMaxConnections(parse(lobbyConfig, input)), opts)
+        : withMaxConnections(parse(qConfig, input));
     return { config, secret: {} };
   }
   if (kind === "push") {
@@ -862,7 +887,15 @@ export function patchChannel(
   // so a partial patch would silently reset the fields it omits either way.
   if (row.kind === "lobby")
     return {
-      config: withMapUrl(parse(lobbyConfig, input), opts),
+      config: withMapUrl(
+        withMaxConnections(parse(lobbyConfig, input), row.configJson),
+        opts,
+      ),
+      secret: storedSecret,
+    };
+  if (row.kind === "q")
+    return {
+      config: withMaxConnections(parse(qConfig, input), row.configJson),
       secret: storedSecret,
     };
   if (row.kind === "push") {
@@ -901,8 +934,7 @@ export function patchChannel(
       secret: storedSecret,
     };
   }
-  const schema = row.kind === "topic" ? topicConfig : qConfig;
-  return { config: parse(schema, input), secret: storedSecret };
+  return { config: parse(topicConfig, input), secret: storedSecret };
 }
 
 /** Applies the origin pin an in-schema transform cannot reach. */

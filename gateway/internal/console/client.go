@@ -97,7 +97,10 @@ type Channel struct {
 	Lobby *LobbyConfig `json:"-"`
 	// AuthChannelID is present for every kind.
 	AuthChannelID string `json:"-"`
-	Redis         *Redis `json:"redis,omitempty"`
+	// MaxConnections caps this channel's live sockets; 0 leaves only the
+	// process-wide cap. Read from `config` for every kind.
+	MaxConnections int    `json:"-"`
+	Redis          *Redis `json:"redis,omitempty"`
 }
 
 // Lookup outcomes the caller must tell apart: a missing channel is a client
@@ -357,6 +360,13 @@ func decode(body []byte) (*Channel, error) {
 		return nil, fmt.Errorf("console: bad channel body: %w", err)
 	}
 	ch := raw.Channel
+	var shared struct {
+		MaxConnections int `json:"maxConnections"`
+	}
+	if err := json.Unmarshal(raw.Config, &shared); err != nil {
+		return nil, fmt.Errorf("console: bad channel config: %w", err)
+	}
+	ch.MaxConnections = max(shared.MaxConnections, 0)
 	if ch.ID == "" || ch.AuthVerifyURL == "" {
 		return nil, errors.New("console: channel body lacks id or authVerifyUrl")
 	}

@@ -91,6 +91,17 @@ export function ChannelForm({
     v: ChannelFormState[K],
   ) => onChange({ ...form, [k]: v });
 
+  const socketCap = (
+    <TextInput
+      label="Connection cap (1–256; empty = none)"
+      description="Most players connected to this channel at once. Set one on a channel that takes guests: all games share the gateway's connections (64 by default), so keep it well below that."
+      type="number"
+      min={1}
+      max={256}
+      value={form.maxConnections}
+      onChange={(e) => set("maxConnections", e.target.value)}
+    />
+  );
   const authSelect = (
     <NativeSelect
       label="Auth channel"
@@ -227,6 +238,7 @@ export function ChannelForm({
         </>
       )}
       {(kind === "topic" || kind === "q") && authSelect}
+      {kind === "q" && socketCap}
       {kind === "q" && (
         <Text c="dimmed" size="sm">
           The Redis key prefixes this channel uses are derived from its id and
@@ -344,6 +356,7 @@ export function ChannelForm({
             onChange={(e) => set("aoiRange", e.target.value)}
             disabled={!form.capPos}
           />
+          {socketCap}
         </>
       )}
       {kind === "push" && (

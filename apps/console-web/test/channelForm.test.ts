@@ -352,6 +352,40 @@ describe("buildConfig lobby/q", () => {
     ).toEqual(lobby.config);
   });
 
+  it("carries the connection cap, and removes a stored one with 0", () => {
+    const q: Channel = {
+      ...lobby,
+      id: "q_1",
+      kind: "q",
+      config: { authChannelId: "auth_1" },
+    };
+    for (const ch of [lobby, q]) {
+      const kind = ch.kind;
+      const blank = formFromChannel(ch);
+      expect(blank.maxConnections).toBe("");
+      expect(buildConfig(kind, blank, "patch", ch)).not.toHaveProperty(
+        "maxConnections",
+      );
+      const set = { ...blank, maxConnections: "48" };
+      expect(buildConfig(kind, set, "create")).toMatchObject({
+        maxConnections: 48,
+      });
+      const capped = {
+        ...ch,
+        config: { ...ch.config, maxConnections: 48 },
+      } as Channel;
+      expect(
+        buildConfig(kind, formFromChannel(capped), "patch", capped),
+      ).toEqual(capped.config);
+      expect(buildConfig(kind, blank, "patch", capped)).toMatchObject({
+        maxConnections: 0,
+      });
+      expect(() =>
+        buildConfig(kind, { ...blank, maxConnections: "1.5" }, "patch", ch),
+      ).toThrow(/connection cap/);
+    }
+  });
+
   it("rejects the two capability combinations the API also rejects", () => {
     const f = formFromChannel(lobby);
     expect(() =>

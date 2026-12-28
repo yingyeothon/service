@@ -122,9 +122,10 @@ yyt channels create --kind lobby --name n --auth-channel <auth-id> \
                     [--cap-say zone --cap-say party --cap-say user] [--cap-party=false] \
                     [--cap-pos=false --cap-say user]   # no positions means no zones, so drop zone chat \
                     [--cap-event=false] [--cap-debug] [--zone town] [--map-url https://…] \
-                    [--flush-interval-ms 200] [--max-move-delta 4] [--rate-limit 30] [--party-size-max 4]
+                    [--flush-interval-ms 200] [--max-move-delta 4] [--rate-limit 30] [--party-size-max 4] \
+                    [--max-connections 48]   # also for q; the channel's own socket cap, `update --max-connections 0` removes it
 yyt channels create --kind q     --name n --auth-channel <auth-id>   # prefixes are derived; `get` prints them
-yyt channels update <channel> [--name n] [same config flags; only the given ones change — --config replaces the whole config]
+yyt channels update <channel> [--name n] [same config flags; only the given ones change — --config replaces the whole config, except that a lobby/q channel keeps its maxConnections until one is sent (0 removes it)]
 yyt channels create … --config '{…}' | --config @file.json        # raw config instead of flags
 yyt channels create --kind push  --name n --auth-channel <auth-id|name> --package com.example.game   # same as `yyt push channel create`
 

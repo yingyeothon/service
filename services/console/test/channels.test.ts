@@ -687,6 +687,52 @@ describe("channels", () => {
     expect((await patch(on.id, { guest: true })).guest).toBe(true);
   });
 
+  it("a gateway channel's connection cap survives edits that do not name it", async () => {
+    const h = harness();
+    const a = await h.team("alice");
+    const send = (method: string, path: string, body: object) =>
+      h.app(ev(method, path, { headers: a.cookie, body }));
+    const channels = `/projects/${a.prjId}/channels`;
+    const auth = parse(
+      await send("POST", channels, {
+        kind: "auth",
+        name: "a",
+        config: authCfg,
+      }),
+    );
+    for (const kind of ["lobby", "q"]) {
+      const base = { authChannelId: auth.id };
+      const create = (name: string, config: object) =>
+        send("POST", channels, { kind, name, config });
+      const plain = parse(await create(`${kind}-plain`, base));
+      expect(plain.config).not.toHaveProperty("maxConnections");
+      for (const bad of [-1, 257, 1.5, "9"])
+        expect(
+          (await create(`${kind}-bad`, { ...base, maxConnections: bad }))
+            .statusCode,
+        ).toBe(400);
+
+      const ch = parse(
+        await create(`${kind}-cap`, { ...base, maxConnections: 48 }),
+      );
+      expect(ch.config.maxConnections).toBe(48);
+      const patch = async (config: object) => {
+        const r = await send("PATCH", `/channels/${ch.id}`, { config });
+        expect(r.statusCode, r.body).toBe(200);
+        return parse<{ config: { maxConnections?: number } }>(r).config;
+      };
+      // What a client older than the field sends.
+      expect((await patch(base)).maxConnections).toBe(48);
+      expect((await patch({ ...base, maxConnections: 5 })).maxConnections).toBe(
+        5,
+      );
+      expect(await patch({ ...base, maxConnections: 0 })).not.toHaveProperty(
+        "maxConnections",
+      );
+      expect(await patch(base)).not.toHaveProperty("maxConnections");
+    }
+  });
+
   it("extend (+7d, cap now+28d), rotate-secret, delete wipes secrets", async () => {
     const h = harness();
     const a = await h.team("alice");

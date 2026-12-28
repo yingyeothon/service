@@ -9,6 +9,7 @@ import {
   type MatchNotifyState,
   type PushConfig,
   type PushSender,
+  type QConfig,
   type SayScope,
   type TopicConfig,
 } from "../types";
@@ -75,6 +76,8 @@ export interface ChannelFormState {
   maxPeers: string;
   /** Empty = no area-of-interest box (the whole zone is in range). */
   aoiRange: string;
+  /** lobby, q: empty = no cap of the channel's own. */
+  maxConnections: string;
   /** push: fixed at creation. */
   packageName: string;
   pushSender: PushSender;
@@ -123,6 +126,7 @@ export const emptyForm: ChannelFormState = {
   mapUrl: "",
   maxPeers: "64",
   aoiRange: "",
+  maxConnections: "",
   packageName: "",
   pushSender: "platform",
   teamServiceAccount: "",
@@ -146,8 +150,16 @@ export function formFromChannel(ch: Channel): ChannelFormState {
       guestEnabled: c.guest === true,
     };
   }
-  if (ch.kind === "topic" || ch.kind === "q") {
+  if (ch.kind === "topic") {
     return { ...f, authChannelId: (ch.config as TopicConfig).authChannelId };
+  }
+  if (ch.kind === "q") {
+    const c = ch.config as QConfig;
+    return {
+      ...f,
+      authChannelId: c.authChannelId,
+      maxConnections: String(c.maxConnections ?? ""),
+    };
   }
   if (ch.kind === "lobby") {
     const c = ch.config as LobbyConfig;
@@ -168,6 +180,7 @@ export function formFromChannel(ch: Channel): ChannelFormState {
       // A row saved before the cap moved to the top level keeps it in `aoi`.
       maxPeers: String(c.maxPeers ?? c.aoi?.maxPeers ?? 64),
       aoiRange: c.aoi ? String(c.aoi.range) : "",
+      maxConnections: String(c.maxConnections ?? ""),
     };
   }
   if (ch.kind === "push") {
@@ -369,6 +382,20 @@ function int(s: string, label: string): number {
   return n;
 }
 
+/**
+ * A blank field removes a stored cap by sending 0: the API keeps the cap when
+ * the field is absent (`docs/decisions.md` *Realtime gateway*).
+ */
+function socketCap(
+  f: ChannelFormState,
+  existing?: Channel,
+): { maxConnections?: number } {
+  const text = f.maxConnections.trim();
+  if (text !== "") return { maxConnections: int(text, "connection cap") };
+  const had = (existing?.config as QConfig | undefined)?.maxConnections;
+  return had ? { maxConnections: 0 } : {};
+}
+
 function lines(s: string): string[] {
   return s
     .split(/\r?\n/)
@@ -418,8 +445,12 @@ export function buildConfig(
       ...(mode === "patch" || f.guestEnabled ? { guest: f.guestEnabled } : {}),
     };
   }
-  if (kind === "topic" || kind === "q")
-    return { authChannelId: f.authChannelId };
+  if (kind === "topic") return { authChannelId: f.authChannelId };
+  if (kind === "q")
+    return {
+      authChannelId: f.authChannelId,
+      ...socketCap(f, existing),
+    } satisfies QConfig;
   if (kind === "lobby") {
     // The two combinations the API rejects are caught here too, so the message
     // names the checkbox the user has to change rather than a JSON path.
@@ -450,6 +481,7 @@ export function buildConfig(
       defaultZone: f.defaultZone.trim(),
       mapUrl: assetUrl(f.mapUrl.trim()),
       maxPeers: int(f.maxPeers, "visible peers"),
+      ...socketCap(f, existing),
       ...aoi,
     } satisfies LobbyConfig;
   }

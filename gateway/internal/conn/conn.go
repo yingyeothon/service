@@ -290,6 +290,12 @@ func (c *Conn) Close(code int, reason string) {
 	}
 	c.closed = true
 	c.code, c.reason = code, reason
+	if code == CloseReplaced {
+		// The newer socket has everything. Draining to a reader that takes
+		// one frame per write deadline would keep this one, and its slot in
+		// the channel's cap, open for minutes.
+		c.queue, c.head = nil, 0
+	}
 	c.mu.Unlock()
 	select {
 	case c.signal <- struct{}{}:
