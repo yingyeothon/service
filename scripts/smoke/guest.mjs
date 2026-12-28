@@ -214,7 +214,7 @@ check("social read is allowed", social.status === 200, String(social.status));
 for (const [method, url] of [
   ["PUT", doc],
   ["DELETE", doc],
-  ["PUT", `${stateBase}/kv/kv_x/k`],
+  ["PUT", `${stateBase}/kv/kv_x/entries/k`],
   ["PUT", `${stateBase}/lb/lb_x/scores/${first.body?.userId}`],
   ["PUT", `${stateBase}/social/me/profile`],
   ["PUT", `${stateBase}/push/push_x/token`],
@@ -267,18 +267,32 @@ try {
 }
 
 // 8. flood: the route throttle answers, `/verify` does not notice
-const flood = Promise.all(
-  Array.from({ length: 80 }, () => guest(open, newSecret())),
-);
+// `api` is warmed first: a cold start takes 2 s and would be read as the
+// flood's doing. Twenty every 200 ms is ten times the throttle, and few enough
+// that this process is not what slows the calls it measures.
+for (let i = 0; i < 6; i++)
+  await Promise.all(Array.from({ length: 8 }, () => verify(open, player)));
+const flood = (async () => {
+  const all = [];
+  for (let i = 0; i < 30; i++) {
+    for (let k = 0; k < 20; k++) all.push(guest(open, newSecret()));
+    await sleep(200);
+  }
+  return Promise.all(all);
+})();
 let flooding = true;
 void flood.then(() => (flooding = false));
 const verifies = [];
-while (flooding || verifies.length < 24)
-  verifies.push(
-    ...(await Promise.all(
-      Array.from({ length: 8 }, () => verify(open, player)),
-    )),
+let slowest = 0;
+while (flooding) {
+  // Eight at once is the gateway's own verify budget (`authn.maxInflight`).
+  const at = Date.now();
+  const batch = await Promise.all(
+    Array.from({ length: 8 }, () => verify(open, player)),
   );
+  slowest = Math.max(slowest, Date.now() - at);
+  verifies.push(...batch);
+}
 const answers = await flood;
 const tally = {};
 for (const r of answers) {
@@ -294,11 +308,13 @@ check(
   "its 429 carries no CORS header (documented)",
   answers.filter(fromGateway).every((r) => acao(r) === null),
 );
+const refused = verifies.filter((r) => r.status !== 200);
 check(
   "verify stays 200 throughout",
-  verifies.every((r) => r.status === 200),
-  `${verifies.length} calls`,
+  refused.length === 0,
+  `${verifies.length} calls beside ${answers.length} sign-ins, slowest batch ${slowest} ms, refused ${refused.map((r) => r.status).join()}`,
 );
+check("enough verifies overlapped the flood", verifies.length >= 40);
 
 // 9. address limit, paced under the route throttle. API Gateway may still
 // answer for a moment after the flood; such an answer was never counted.

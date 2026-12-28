@@ -150,7 +150,7 @@ POST /c/{ch}/guest   {"guestSecret": "<43 characters>"}   → 200 {"jwt", "userI
 | 429    | `{"message": "Too Many Requests"}`, **no CORS headers**                   | API Gateway's route throttle (10 rps, burst 20, all games) | retry after 1–3 s with jitter                 |
 | 503    | `error.code: "unavailable"`, or `{"message": …}` **without CORS headers** | database or Redis down, or both containers busy            | retry after 1–3 s with jitter                 |
 
-CORS is the stack's: any origin, no credentials, `content-type` allowed, preflight 204. The answers marked "no CORS headers" come from API Gateway before our code runs, so a browser's `fetch` rejects with a network error instead of showing the status. Treat a network error on this route as "retry with jitter, a few times", not as "offline".
+CORS is the stack's: any origin, no credentials, `content-type` allowed, preflight 204. The answers marked "no CORS headers" come from API Gateway before our code runs, so a browser's `fetch` rejects with a network error instead of showing the status. Treat a network error on this route as "retry with jitter, a few times", not as "offline". Expect it whenever many players press start in the same second: two containers serve the route, and on dev most of a burst of 60 was refused this way (2026-12-28).
 
 ## Accepted costs
 
