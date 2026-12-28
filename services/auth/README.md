@@ -43,5 +43,5 @@ scripts/bootstrap-ssm.sh dev   # local/env/*.dev.env → SSM (once; rerun after 
 scripts/deploy.sh auth dev --param debugHooks=1
 scripts/smoke/auth.mjs https://auth-dev.yyt.life "$(cat local/deploy/debug-key.dev)"
 scripts/smoke/guest.mjs https://auth-dev.yyt.life "$(cat local/deploy/debug-key.dev)" \
-  https://console-dev.yyt.life https://doc-dev.yyt.life wss://gw-dev.yyt.life
+  https://console-dev.yyt.life https://doc-dev.yyt.life wss://gw-dev.yyt.life https://match-api-dev.yyt.life
 ```
