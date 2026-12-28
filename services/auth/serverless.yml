@@ -105,11 +105,41 @@ functions:
     reservedConcurrency: 10
     events:
       - httpApi: "*"
+  # `POST /c/{ch}/guest` alone (owner decision 2026-12-28): guest sign-in is
+  # open to anyone, so a flood of it must not hold the containers `/verify`
+  # needs. A handler of its own: `api` answers 404 for the route, because a
+  # path variant (a trailing slash) falls through to `api`'s catch-all, past
+  # the route throttle below. OPTIONS reaches `api`, which answers it.
+  #
+  # Two containers are two more MariaDB connections: auth is 12 of the
+  # budget in rules/data.md (59 of the host's 60 over all five stacks).
+  guest:
+    handler: src/handler.guestHandler
+    reservedConcurrency: 2
+    events:
+      - httpApi:
+          method: POST
+          path: /c/{ch}/guest
 
 package:
   individually: true
 
 resources:
+  # Serverless owns AWS::ApiGatewayV2::Stage for `$default`; this adds the
+  # guest route's throttle (`docs/decisions.md` *Guest sign-in* #7). The stage
+  # default stays unthrottled and is not named here, so `httpApi.metrics`
+  # still sets it. DependsOn: API Gateway refuses settings for a route that
+  # does not exist yet.
+  extensions:
+    HttpApiStage:
+      DependsOn:
+        - HttpApiRoutePostCChVarGuest
+      Properties:
+        RouteSettings:
+          "POST /c/{ch}/guest":
+            DetailedMetricsEnabled: true
+            ThrottlingRateLimit: 10
+            ThrottlingBurstLimit: 20
   Conditions:
     HasAlarmTopic: !Not [!Equals ["${self:custom.alarmTopic}", ""]]
     # CloudWatch's free tier is 10 alarms account-wide; see rules/serverless-aws.md.

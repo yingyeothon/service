@@ -151,6 +151,7 @@ const authConfigIn = z
       .object({ github: oauthApp.optional(), google: oauthApp.optional() })
       .strict()
       .default({}),
+    guest: z.boolean().default(false),
   })
   .strict();
 const authConfigPatch = z
@@ -171,6 +172,8 @@ const authConfigPatch = z
       })
       .strict()
       .optional(),
+    /** Omitted on PATCH = keep the stored value. */
+    guest: z.boolean().optional(),
   })
   .strict();
 
@@ -734,6 +737,7 @@ export function buildChannel(
           ? { google: { clientId: c.providers.google.clientId } }
           : {}),
       },
+      ...(c.guest ? { guest: true } : {}),
     };
     const secret: AuthChannelSecret = {
       secret: randomHex(32),
@@ -842,6 +846,7 @@ export function patchChannel(
         ? p.redirectAllowlist.map(normalizeAllowlistEntry)
         : cur.redirectAllowlist,
       providers,
+      ...((p.guest ?? cur.guest) ? { guest: true } : {}),
     };
     // `sec` first, so anything on the row this function does not model
     // survives — the doc apiKey (`docs/decisions.md` *state service*) is

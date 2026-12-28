@@ -399,7 +399,10 @@ function AuthDetails({ c }: { c: Channel }) {
         Token TTL {cfg.tokenTtlSec}s · Providers:{" "}
         {providers.length
           ? providers.join(", ")
-          : "none (set one to enable login)"}
+          : cfg.guest
+            ? "none"
+            : "none (set one to enable login)"}{" "}
+        · Guest sign-in: {cfg.guest ? "on" : "off"}
       </Text>
       <Text size="sm" c="dimmed">
         Redirect allowlist:{" "}

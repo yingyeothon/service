@@ -73,33 +73,33 @@ the stage segment is load-bearing rather than decorative.
 The working surface. "Stance" says whether a difference from another platform is chosen,
 deferred, or a real gap.
 
-| Axis                     | Question to ask of any candidate                                       | YYT today                                                                                              | Stance   |
-| ------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------- |
-| Idle cost                | What does a month of zero traffic cost?                                | one small VM + per-request Lambda/CloudFront + free-tier alarms; no per-project floor                  | position |
-| Time to first player     | From an approved account with an OAuth app registered, how long?       | ~37 min by the playbook (channels 10 + copy 5 + deploy 10 + wiring 2 + smoke 10)                       | position |
-| Identity coverage        | Which sign-in methods? Guest/device identity? Linking? Refresh?        | GitHub + Google **through the team's own OAuth app**; no guest, no linking, no refresh                 | gap      |
-| Server-optional          | Can a client-only team ship a complete game?                           | yes since 2026-09-08; the limit is trust, not API surface                                              | position |
-| Where custom logic runs  | Who hosts the game server, and in what shape?                          | the team's own AWS account; the `q` path binds it to tslib's Redis actor protocol                      | position |
-| Authority / forgery      | Who can forge a result?                                                | the game's Lambda, or the host client; nothing attests a client-only result                            | deferred |
-| Realtime scale           | Concurrent players per room, per instance, in total?                   | one process, socket cap 64, **design ceiling ~10 players**                                             | position |
-| Realtime contract        | Is view/ordering consistency specified, or emergent?                   | specified and model-checked (view invariant) in `gateway/README.md`                                    | position |
-| Latency and geography    | Round trip to the relay; tick rate; how many regions?                  | one region (`ap-northeast-2`); lobby coalescing tick 200 ms default (50–2000)                          | position |
-| Matchmaking model        | FIFO, skill-based, rule-based? Backfill? Party support?                | **FIFO only**, party 2–16, one timeout policy (`partial`/`fail`), no backfill                          | gap      |
-| Storage model            | How many shapes, and does the platform read the values?                | four shapes + two purpose-built stores; values opaque and byte-exact                                   | position |
-| Query model              | How do you find a row whose key you do not have?                       | **you cannot** — every store is primary-key addressed; one sorted read (leaderboard)                   | gap      |
-| Change notification      | Does a write reach other clients without a relay?                      | **no listeners on any store**; the gateway relays but is not attached to storage                       | gap      |
-| Concurrency control      | Optimistic, pessimistic, or last-write-wins?                           | conditional writes required where it matters (`If-Match`, `If-None-Match`, write-once)                 | position |
-| Authorization grain      | Per-resource, per-role, per-scope?                                     | team membership; per-collection scopes; one per-member grant table (shows)                             | position |
-| Multi-tenancy            | Can one tenant exhaust another?                                        | yes — participants share one Redis (`allkeys-lru`, no per-account quota)                               | deferred |
-| Durability and recovery  | What is the RPO, and who restores it?                                  | one un-replicated box; **backup/restore lives in the private ops repo, not here**                      | gap      |
-| Client SDK coverage      | Which languages? Engine plugins? Does the SDK mirror routes or intent? | TS/C#/Dart wire packages; a purpose-shaped kit is **designed**, unshipped; no engine plugin            | deferred |
-| Distribution to devices  | Can the built artifact reach a phone and a browser?                    | APK catalog + self-updating installer app, static site host, asset CDN                                 | position |
-| Contest: onboarding      | Can participants self-register and find their team?                    | sign-up is self-service but **`pending` until an admin approves**; join by exact name, no team listing | position |
-| Contest: event lifecycle | Scheduling, date voting, a public page, revision history?              | date-vote events, lazily derived status, every edit a revision, admin early close                      | position |
-| Contest: submissions     | Submission deadlines, judging, scoring, prizes?                        | a `show` gallery with entries, likes and comments; **no judging, scoring or prizes**                   | gap      |
-| Accountability           | Is operator action logged and readable?                                | global audit log, admin-readable, a reason required for every override                                 | position |
-| Ops surface              | How many alarms, dashboards and runbooks does one operator hold?       | 10 alarms, 1 liveness probe, 1 CDN cost guard, 1 daily digest, 1 contest playbook                      | position |
-| Portability              | What happens if the platform disappears mid-contest?                   | the game's own logic is in the team's account; the wire contracts are published                        | position |
+| Axis                     | Question to ask of any candidate                                       | YYT today                                                                                                   | Stance   |
+| ------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------- |
+| Idle cost                | What does a month of zero traffic cost?                                | one small VM + per-request Lambda/CloudFront + free-tier alarms; no per-project floor                       | position |
+| Time to first player     | From an approved account with an OAuth app registered, how long?       | ~37 min by the playbook (channels 10 + copy 5 + deploy 10 + wiring 2 + smoke 10)                            | position |
+| Identity coverage        | Which sign-in methods? Guest/device identity? Linking? Refresh?        | GitHub + Google **through the team's own OAuth app**, or guest (opt-in, 2026-12-28); no linking, no refresh | gap      |
+| Server-optional          | Can a client-only team ship a complete game?                           | yes since 2026-09-08; the limit is trust, not API surface                                                   | position |
+| Where custom logic runs  | Who hosts the game server, and in what shape?                          | the team's own AWS account; the `q` path binds it to tslib's Redis actor protocol                           | position |
+| Authority / forgery      | Who can forge a result?                                                | the game's Lambda, or the host client; nothing attests a client-only result                                 | deferred |
+| Realtime scale           | Concurrent players per room, per instance, in total?                   | one process, socket cap 64, **design ceiling ~10 players**                                                  | position |
+| Realtime contract        | Is view/ordering consistency specified, or emergent?                   | specified and model-checked (view invariant) in `gateway/README.md`                                         | position |
+| Latency and geography    | Round trip to the relay; tick rate; how many regions?                  | one region (`ap-northeast-2`); lobby coalescing tick 200 ms default (50–2000)                               | position |
+| Matchmaking model        | FIFO, skill-based, rule-based? Backfill? Party support?                | **FIFO only**, party 2–16, one timeout policy (`partial`/`fail`), no backfill                               | gap      |
+| Storage model            | How many shapes, and does the platform read the values?                | four shapes + two purpose-built stores; values opaque and byte-exact                                        | position |
+| Query model              | How do you find a row whose key you do not have?                       | **you cannot** — every store is primary-key addressed; one sorted read (leaderboard)                        | gap      |
+| Change notification      | Does a write reach other clients without a relay?                      | **no listeners on any store**; the gateway relays but is not attached to storage                            | gap      |
+| Concurrency control      | Optimistic, pessimistic, or last-write-wins?                           | conditional writes required where it matters (`If-Match`, `If-None-Match`, write-once)                      | position |
+| Authorization grain      | Per-resource, per-role, per-scope?                                     | team membership; per-collection scopes; one per-member grant table (shows)                                  | position |
+| Multi-tenancy            | Can one tenant exhaust another?                                        | yes — participants share one Redis (`allkeys-lru`, no per-account quota)                                    | deferred |
+| Durability and recovery  | What is the RPO, and who restores it?                                  | one un-replicated box; **backup/restore lives in the private ops repo, not here**                           | gap      |
+| Client SDK coverage      | Which languages? Engine plugins? Does the SDK mirror routes or intent? | TS/C#/Dart wire packages; a purpose-shaped kit is **designed**, unshipped; no engine plugin                 | deferred |
+| Distribution to devices  | Can the built artifact reach a phone and a browser?                    | APK catalog + self-updating installer app, static site host, asset CDN                                      | position |
+| Contest: onboarding      | Can participants self-register and find their team?                    | sign-up is self-service but **`pending` until an admin approves**; join by exact name, no team listing      | position |
+| Contest: event lifecycle | Scheduling, date voting, a public page, revision history?              | date-vote events, lazily derived status, every edit a revision, admin early close                           | position |
+| Contest: submissions     | Submission deadlines, judging, scoring, prizes?                        | a `show` gallery with entries, likes and comments; **no judging, scoring or prizes**                        | gap      |
+| Accountability           | Is operator action logged and readable?                                | global audit log, admin-readable, a reason required for every override                                      | position |
+| Ops surface              | How many alarms, dashboards and runbooks does one operator hold?       | 10 alarms, 1 liveness probe, 1 CDN cost guard, 1 daily digest, 1 contest playbook                           | position |
+| Portability              | What happens if the platform disappears mid-contest?                   | the game's own logic is in the team's account; the wire contracts are published                             | position |
 
 When comparing with a **general serverless backend**, expect it to win on managed
 datastores, queries, change feeds, durability and auth providers, and to have nothing for
@@ -128,7 +128,10 @@ comparison is therefore per capability, never per product.
   shipped to that stage — keeps the older unsalted `sha256` derivation for ever, and its
   ids therefore stay reversible; re-deriving would orphan every row keyed by the id.
   `provider` is inside the hash, so a channel with two providers gives one human two
-  identities. No account linking, no refresh token, no guest identity.
+  identities. No account linking, no refresh token.
+- **Guest sign-in** (opt-in per channel, 2026-12-28): `POST /c/{ch}/guest` turns a random secret
+  the client keeps into a player id, with nothing stored; the token carries `guest: true` and the
+  state stack gives it reads only (`docs/decisions.md` _Guest sign-in_).
 - Console identity is separate: GitHub OAuth only, roles `admin`/`member`/`pending`,
   session cookie for the SPA, `yyt_` bearer tokens (GitHub device flow) for the CLI.
 
@@ -218,7 +221,7 @@ clock.
 **A browser reaches the state and auth stacks and nothing else**: those two set CORS (`*`,
 no credentials — the credential is always an explicit header or body field), the state stack
 with `Access-Control-Expose-Headers: ETag` so a client can read the version it must send back,
-the auth stack since 2026-10-01 so a browser build can call `/.well-known/config`, `/token` and
+the auth stack since 2026-10-01 so a browser build can call `/.well-known/config`, `/token`, `/guest` and
 `/verify` and not only the redirect flow. The topic HTTP API has no CORS and `POST /t` takes
 an apiKey, which is exactly why a client cannot create a topic and the `lobby` party is the
 replacement.
@@ -299,7 +302,7 @@ The rules that generalize, each earned from a specific failure:
 
 | Capability    | Absent                                                 | Status   | Why                                                                                                                                                                                                                                                                         |
 | ------------- | ------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity      | guest/device sign-in, account linking, refresh         | gap      | every player needs a GitHub or Google account through the team's own OAuth app                                                                                                                                                                                              |
+| Identity      | account linking, refresh, moving a guest to a device   | gap      | a guest who loses the device loses the id, and a guest cannot become a GitHub or Google player                                                                                                                                                                              |
 | Storage       | queries, secondary indexes, joins                      | gap      | every store is primary-key addressed; console list search is an un-indexed scan                                                                                                                                                                                             |
 | Storage       | change feeds / client listeners                        | gap      | nothing on a store notifies anyone; the relay is not attached to storage                                                                                                                                                                                                    |
 | Storage       | managed datastores (DynamoDB, RDS)                     | refused  | self-hosted MariaDB + Redis is the settled decision at this traffic                                                                                                                                                                                                         |
@@ -322,11 +325,11 @@ Where the platform binds first, and what binds it:
 | Ceiling                        | Value                                                                                                                                                                                                                 | Bound by                                                                   |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | Concurrent players (gateway)   | design ~10; socket cap 64; 256 MB container                                                                                                                                                                           | one process on a shared box                                                |
-| MariaDB connections            | 57 reserved of 60                                                                                                                                                                                                     | `reservedConcurrency` summed across five stacks                            |
+| MariaDB connections            | 59 reserved of 60                                                                                                                                                                                                     | `reservedConcurrency` summed across five stacks                            |
 | Redis                          | 256 MB, `allkeys-lru`, shared by both stages and every participant                                                                                                                                                    | no per-account quota exists                                                |
 | Deferred match channel         | 500 waiting tickets, 50 open proposals; a timeout is acted on within a minute                                                                                                                                         | code constants; the 1-minute schedule                                      |
 | Match containers               | sockets 6 (+ authorizer 5), ticket API 3, worker 2                                                                                                                                                                    | the stack's 18 MariaDB connections                                         |
-| API throttles                  | state 20 rps / 40 burst (shared by `/s`, `/kv`, `/lb`, `/social`, `/push`); console 50 / 100; match ticket API 5 / 10                                                                                                 | one stage's whole surface                                                  |
+| API throttles                  | state 20 rps / 40 burst (shared by `/s`, `/kv`, `/lb`, `/social`, `/push`); console 50 / 100; match ticket API 5 / 10; auth `/guest` 10 / 20                                                                          | one stage's whole surface                                                  |
 | CloudWatch alarms              | 10 (8 prod + 2 dev)                                                                                                                                                                                                   | account free tier; adding one means dropping one                           |
 | Public CDN traffic             | per distribution: 10 GiB or 2 M requests in 5 min, 100 GiB or 20 M requests a day                                                                                                                                     | the CDN guard disables it (console: alert only)                            |
 | Frames                         | 16 KB inbound, 32 KB outbound; topic 16 KB                                                                                                                                                                            | refused, not truncated                                                     |

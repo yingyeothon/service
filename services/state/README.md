@@ -20,10 +20,11 @@ The platform never parses a document beyond proving it is JSON — the body is t
 
 ## Credentials (`Authorization: Bearer …`)
 
-| Bearer                                                  | May                                                               |
-| ------------------------------------------------------- | ----------------------------------------------------------------- |
-| the auth channel's **doc apiKey** (`yds.{channelId}.…`) | read, write and delete any owner's document                       |
-| a player's **channel JWT** (the one auth issues)        | read the single document named by its own `sub`, and nothing else |
+| Bearer                                                  | May                                                                                                                          |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| the auth channel's **doc apiKey** (`yds.{channelId}.…`) | read, write and delete any owner's document                                                                                  |
+| a player's **channel JWT** (the one auth issues)        | read the single document named by its own `sub`, and nothing else                                                            |
+| a **guest's** channel JWT (claim `guest: true`)         | `GET` whatever a player may `GET`, on every route family; any other method is `403` with `details.reason: "guest_read_only"` |
 
 The apiKey is issued from the console (`POST /channels/{id}/doc-key`, `yyt channels doc-key issue`, or the channel's "Document storage" card) and shown once. It names its own channel because these routes carry no channel segment. Anything that does not verify — a wrong key, a token signed with another secret, a channel that is expired, disabled or deleted — is one indistinguishable `401`.
 

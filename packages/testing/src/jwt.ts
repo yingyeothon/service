@@ -9,6 +9,8 @@ export async function jwt(
     secret?: string;
     channelId?: string;
     audience?: string;
+    /** A guest's token (`docs/decisions.md` *Guest sign-in*). */
+    guest?: boolean;
   } = {},
 ) {
   const { token } = await signChannelToken({
@@ -17,6 +19,7 @@ export async function jwt(
     audience: over.audience ?? "game-a",
     userId,
     ttlSec: 3600,
+    guest: over.guest,
     clock: over.clock ?? fakeClock(),
   });
   return token;

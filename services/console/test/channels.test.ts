@@ -647,6 +647,46 @@ describe("channels", () => {
     });
   });
 
+  it("guest sign-in is off by default, survives other edits, and turns off", async () => {
+    const h = harness();
+    const a = await h.team("alice");
+    const create = (name: string, config: Record<string, unknown>) =>
+      h.app(
+        ev("POST", `/projects/${a.prjId}/channels`, {
+          headers: a.cookie,
+          body: { kind: "auth", name, config: { ...authCfg, ...config } },
+        }),
+      );
+    const patch = async (id: string, config: Record<string, unknown>) => {
+      const r = await h.app(
+        ev("PATCH", `/channels/${id}`, { headers: a.cookie, body: { config } }),
+      );
+      expect(r.statusCode, r.body).toBe(200);
+      return parse<{ config: { guest?: boolean } }>(r).config;
+    };
+    expect(parse(await create("plain", {})).config).not.toHaveProperty("guest");
+    expect((await create("odd", { guest: "yes" })).statusCode).toBe(400);
+
+    const on = parse(await create("open", { guest: true }));
+    expect(on.config.guest).toBe(true);
+    // `patchChannel` rebuilds the config field by field: an edit that does
+    // not name `guest` must not switch it off.
+    for (const edit of [
+      {},
+      { tokenTtlSec: 60 },
+      { audience: "b" },
+      { redirectAllowlist: [] },
+      { providers: { github: null } },
+    ])
+      expect((await patch(on.id, edit)).guest).toBe(true);
+    expect((await h.db.findAuthChannel(on.id))?.config.guest).toBe(true);
+
+    // Off is an absent field, the state every older channel is in.
+    expect(await patch(on.id, { guest: false })).not.toHaveProperty("guest");
+    expect(await patch(on.id, { audience: "c" })).not.toHaveProperty("guest");
+    expect((await patch(on.id, { guest: true })).guest).toBe(true);
+  });
+
   it("extend (+7d, cap now+28d), rotate-secret, delete wipes secrets", async () => {
     const h = harness();
     const a = await h.team("alice");

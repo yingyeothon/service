@@ -218,6 +218,12 @@ export function ChannelForm({
               </Fieldset>
             );
           })}
+          <Checkbox
+            label="Guest sign-in"
+            description="Anyone can play without an account. A guest keeps the same player id on one device, and can read but not write saved data, scores and friends. Guests can read every project-readable key-value collection and leaderboard of this project."
+            checked={form.guestEnabled}
+            onChange={(e) => set("guestEnabled", e.target.checked)}
+          />
         </>
       )}
       {(kind === "topic" || kind === "q") && authSelect}

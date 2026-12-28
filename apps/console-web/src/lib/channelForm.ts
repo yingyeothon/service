@@ -45,6 +45,7 @@ export interface ChannelFormState {
   googleEnabled: boolean;
   googleClientId: string;
   googleClientSecret: string;
+  guestEnabled: boolean;
   authChannelId: string;
   partySize: string;
   waitTimeoutSec: string;
@@ -94,6 +95,7 @@ export const emptyForm: ChannelFormState = {
   googleEnabled: false,
   googleClientId: "",
   googleClientSecret: "",
+  guestEnabled: false,
   authChannelId: "",
   partySize: "2",
   waitTimeoutSec: "60",
@@ -141,6 +143,7 @@ export function formFromChannel(ch: Channel): ChannelFormState {
       githubClientId: c.providers.github?.clientId ?? "",
       googleEnabled: !!c.providers.google,
       googleClientId: c.providers.google?.clientId ?? "",
+      guestEnabled: c.guest === true,
     };
   }
   if (ch.kind === "topic" || ch.kind === "q") {
@@ -412,6 +415,7 @@ export function buildConfig(
       tokenTtlSec: int(f.tokenTtlSec, "token TTL"),
       redirectAllowlist: lines(f.redirectAllowlist),
       providers,
+      ...(mode === "patch" || f.guestEnabled ? { guest: f.guestEnabled } : {}),
     };
   }
   if (kind === "topic" || kind === "q")

@@ -37,7 +37,7 @@ const MIN_TOKEN_LEN = 32;
 /**
  * The read the self-hosted gateway uses instead of a MariaDB connection
  * (`docs/decisions.md` *Realtime gateway*): it keeps the gateway out of the
- * 57/60 connection budget and adds no second consumer of the console schema.
+ * 59/60 connection budget and adds no second consumer of the console schema.
  *
  * Deliberately **not** part of the member/session identity model — the caller
  * is a platform process, not a person, so it authenticates with a shared secret

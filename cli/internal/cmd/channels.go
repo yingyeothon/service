@@ -138,6 +138,7 @@ type configFlags struct {
 	githubSecret string
 	googleID     string
 	googleSecret string
+	guest        bool
 	// topic/match
 	authChannel string
 	// match
@@ -198,6 +199,7 @@ func (f *configFlags) bind(c *cobra.Command) {
 	fl.StringVar(&f.githubSecret, "github-client-secret", "", "auth: GitHub OAuth app client secret (or GITHUB_CLIENT_SECRET env)")
 	fl.StringVar(&f.googleID, "google-client-id", "", "auth: Google OAuth client id")
 	fl.StringVar(&f.googleSecret, "google-client-secret", "", "auth: Google OAuth client secret (or GOOGLE_CLIENT_SECRET env)")
+	fl.BoolVar(&f.guest, "guest", false, "auth: anonymous sign-in, POST /c/{id}/guest (default off; --guest=false on update turns it off)")
 	fl.StringVar(&f.authChannel, "auth-channel", "", "topic/match/lobby/q/push (required): id or name of the auth channel whose JWTs are accepted")
 	fl.IntVar(&f.partySize, "party-size", 0, "match: players per match (2..16)")
 	fl.IntVar(&f.waitTimeout, "wait-timeout", 0, "match: seconds to wait before onTimeout (live: 5..600, default 60; deferred: 30..7200, default 600)")
@@ -283,6 +285,9 @@ func (f *configFlags) build(c *cobra.Command, kind string, patch bool) (map[stri
 		}
 		if set("redirect") {
 			m["redirectAllowlist"] = f.allowlist
+		}
+		if set("guest") {
+			m["guest"] = f.guest
 		}
 		providers := map[string]any{}
 		if set("github-client-secret") && !set("github-client-id") {
@@ -984,6 +989,7 @@ var kindConfigFlags = func() map[string][]string {
 			"audience", "token-ttl", "redirect",
 			"github-client-id", "github-client-secret",
 			"google-client-id", "google-client-secret",
+			"guest",
 		},
 		"topic": {"auth-channel"},
 		"match": {

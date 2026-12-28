@@ -534,6 +534,7 @@ describe("GET /c/{ch}/verify", () => {
       userId: issued.userId,
       exp: issued.exp,
       channelId: CH,
+      guest: false,
     });
     expect((await h.app(ev("GET", `/c/${CH}/verify`))).statusCode).toBe(401);
     expect(

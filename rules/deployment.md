@@ -201,3 +201,7 @@
 - KVS attempt reservations commit before network calls and survive rollback/timeouts. Reserve capacity for admin emergency operations; normal moves/deletes must not consume it. Never rewind the stored budget month.
 
 - Before enabling site-policy enforcement, inventory the existing S3 prefixes and compare their real object URLs after rollout. Historical shared-path prefixes can exceed the managed site-name limit: explicitly registered policy keys support up to 64 characters, while new names and independent host labels remain limited to 32. Widen an already-deployed schema with a new migration, never by editing its original migration.
+- **Guest sign-in rolls out state → auth → console, on each stage** (`docs/decisions.md` _Guest sign-in_): the reader of the claim first, the switch last. Rolling back, in terms of what is live:
+  - _state_: the old bundle ignores the claim, so guests can write durable rows. Turning `guest` off on the channels does not help until the issued tokens expire (`tokenTtlSec`, 24 h by default, 30 days at most). Turn the channels off, wait for the last `exp`, then roll back.
+  - _console_: the old `PATCH` rebuilds an auth config without `guest`, so any later edit of the channel turns guest sign-in off without a word.
+  - _auth_: `/guest` answers 404 and nothing else changes. Whether CloudFormation also drops the stage's `RouteSettings` entry was not tested: check `aws apigatewayv2 get-stages` after it.

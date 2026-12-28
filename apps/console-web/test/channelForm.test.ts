@@ -8,7 +8,7 @@ import {
   withMatchMode,
   type ChannelFormState,
 } from "../src/lib/channelForm";
-import type { Channel } from "../src/types";
+import type { AuthConfig, Channel } from "../src/types";
 
 const authChannel: Channel = {
   id: "auth_1",
@@ -54,6 +54,26 @@ describe("buildConfig auth", () => {
     expect(() =>
       buildConfig("auth", { ...f, tokenTtlSec: "1.5" }, "create"),
     ).toThrow(/whole number/);
+  });
+
+  it("guest sign-in: sent on create only when on, always on patch, read back", () => {
+    const f = { ...emptyForm, audience: "game" };
+    expect(f.guestEnabled).toBe(false);
+    expect(buildConfig("auth", f, "create")).not.toHaveProperty("guest");
+    expect(
+      buildConfig("auth", { ...f, guestEnabled: true }, "create"),
+    ).toMatchObject({ guest: true });
+    // Said out loud either way: the server keeps a value an edit leaves out.
+    const stored = formFromChannel(authChannel);
+    expect(stored.guestEnabled).toBe(false);
+    expect(buildConfig("auth", stored, "patch", authChannel)).toMatchObject({
+      guest: false,
+    });
+    const open = {
+      ...authChannel,
+      config: { ...(authChannel.config as AuthConfig), guest: true },
+    };
+    expect(formFromChannel(open).guestEnabled).toBe(true);
   });
 
   it("patch: keeps a stored secret when blank, nulls a disabled provider, requires a secret for a new one", () => {

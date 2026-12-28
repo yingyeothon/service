@@ -146,7 +146,12 @@ export async function build(
 
 export const jwt = (
   userId: string,
-  over: { channelId?: string; secret?: string; audience?: string } = {},
+  over: {
+    channelId?: string;
+    secret?: string;
+    audience?: string;
+    guest?: boolean;
+  } = {},
 ) => jwtOf(userId, over);
 
 export interface Req {

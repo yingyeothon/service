@@ -61,6 +61,7 @@ const seedBody = z
           .optional(),
       })
       .default({}),
+    guest: z.boolean().default(false),
     ttlSec: z
       .number()
       .int()
@@ -226,6 +227,7 @@ export function createDebugRoutes({
                 ? { google: { clientId: b.providers.google.clientId } }
                 : {}),
             },
+            ...(b.guest ? { guest: true } : {}),
           },
           secret: {
             secret,
@@ -256,6 +258,16 @@ export function createDebugRoutes({
           audience: b.audience,
           expiresAt: now + b.ttlSec,
         };
+      },
+    }),
+    // The address the guest limit counts, so a smoke can compare it with its
+    // own public one: nothing else shows what API Gateway reported.
+    defineRoute({
+      method: "GET",
+      path: "/debug/source-ip",
+      handler: ({ headers, event }) => {
+        guard(headers);
+        return { sourceIp: event.requestContext.http.sourceIp };
       },
     }),
     defineRoute({

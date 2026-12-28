@@ -173,6 +173,49 @@ describe("debug routes + channel store", () => {
     ).toBe(409);
   });
 
+  it("seeds a guest channel and reports the address API Gateway saw", async () => {
+    const clock = fakeClock();
+    const consoleDb = createMemoryConsoleDb();
+    const channels = createChannelStore(consoleDb);
+    const h = await harness(
+      {
+        channels,
+        extraRoutes: createDebugRoutes({
+          debugKey: "0123456789abcdef",
+          consoleDb,
+          teamDb: createMemoryTeamDb({
+            memberExists: (id) => consoleDb.members.has(id),
+          }),
+          channels,
+          clock,
+        }),
+      },
+      [],
+    );
+    const headers = { "x-debug-key": "0123456789abcdef" };
+    for (const [id, guest] of [
+      ["dbg_on", true],
+      ["dbg_off", false],
+    ] as const) {
+      await h.app(
+        ev("POST", "/debug/channels", { body: { id, guest }, headers }),
+      );
+      expect((await consoleDb.findAuthChannel(id))?.config.guest ?? false).toBe(
+        guest,
+      );
+    }
+    expect((await h.app(ev("GET", "/debug/source-ip"))).statusCode).toBe(401);
+    expect(
+      parse(
+        await h.app(
+          ev("GET", "/debug/source-ip", {
+            headers: { ...headers, "x-forwarded-for": "9.9.9.9" },
+          }),
+        ),
+      ),
+    ).toEqual({ sourceIp: "127.0.0.1" });
+  });
+
   it("refuses weak debug keys", () => {
     expect(() =>
       createDebugRoutes({

@@ -347,12 +347,19 @@ export function createStateApp({
       // the path — so without this line "team X cannot save" is unanswerable
       // from the logs. The owner is deliberately not logged: it is per-player.
       logger.debug("caller", { channelId: c.channelId, kind: c.kind });
+      // Here and not in the routes, so a route added later is covered: a guest
+      // id costs nothing to make, and what a write leaves is durable.
+      if (c.guest === true && event.requestContext.http.method !== "GET")
+        throw new AppError("forbidden", "a guest may only read", {
+          details: { reason: "guest_read_only" },
+        });
       // `subject` is the channel, not the person: every route is scoped by it,
       // and a player's identity is the separate `ownerId` below.
       return {
         kind: c.kind,
         subject: c.channelId,
         ownerId: c.ownerId,
+        guest: c.guest,
         // Carried through `Identity` because `caller()` rebuilds the `Caller`
         // from it; a second `SELECT` for the project would double the cost of
         // every kv request.

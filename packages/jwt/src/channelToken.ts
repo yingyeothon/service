@@ -41,8 +41,8 @@ export function deriveUserId(
   providerUserId: string,
 ): string {
   // The three parts are joined by `:` and told apart only because none may
-  // contain one. That holds today (`{kind}_{hex}`, two provider literals, a
-  // digit string) and is checked rather than assumed, because a collision here
+  // contain one. That holds today (`{kind}_{hex}`, three provider literals,
+  // a digit string or a hex digest) and is checked rather than assumed, because a collision here
   // is two people sharing one save file.
   for (const part of [channelId, provider, providerUserId])
     if (part.includes(":"))
@@ -61,6 +61,8 @@ export interface SignChannelTokenOptions {
   userId: string;
   /** Seconds until expiry. */
   ttlSec: number;
+  /** Marks an anonymous player; the claim is written only when `true`. */
+  guest?: boolean;
   clock?: Clock;
 }
 
@@ -70,6 +72,8 @@ export interface ChannelClaims {
   audience: string;
   iat: number;
   exp: number;
+  /** `false` for a token without the claim, i.e. every non-guest's. */
+  guest: boolean;
 }
 
 const enc = new TextEncoder();
@@ -94,6 +98,7 @@ export async function signChannelToken({
   audience,
   userId,
   ttlSec,
+  guest = false,
   clock = systemClock,
 }: SignChannelTokenOptions): Promise<{
   token: string;
@@ -104,7 +109,7 @@ export async function signChannelToken({
     throw new AppError("bad_request", "ttlSec must be a positive integer");
   const iat = Math.floor(clock.now() / 1000);
   const exp = iat + ttlSec;
-  const token = await new SignJWT({})
+  const token = await new SignJWT(guest ? { guest: true } : {})
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuer(channelIssuer(channelId))
     .setAudience(audience)
@@ -182,6 +187,7 @@ export async function verifyChannelToken(
       audience,
       iat: payload.iat,
       exp: payload.exp,
+      guest: payload.guest === true,
     };
   } catch (e) {
     if (e instanceof AppError) throw e;

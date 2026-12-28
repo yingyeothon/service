@@ -22,6 +22,11 @@ export interface Caller {
   /** Present for `owner` only: the `sub` of the verified token. */
   ownerId?: string;
   /**
+   * An anonymous player's token (`docs/decisions.md` *Guest sign-in*): reads
+   * only. `createStateApp` refuses the rest before any route runs.
+   */
+  guest?: boolean;
+  /**
    * The project the credential's auth channel belongs to. `null` for a channel
    * created before projects existed. The doc routes do not use it -- a document
    * namespace is the channel -- but a kv collection belongs to a *project*, so
@@ -41,6 +46,7 @@ export function callerFromIdentity(id: Identity): Caller {
     channelId: id.subject,
     kind: id.kind as Caller["kind"],
     ownerId: typeof id.ownerId === "string" ? id.ownerId : undefined,
+    ...(id.guest === true ? { guest: true } : {}),
     projectId: typeof id.projectId === "string" ? id.projectId : null,
   };
 }
@@ -116,6 +122,7 @@ export function createChannelStore({
           channelId: ch.id,
           kind: "owner",
           ownerId: claims.userId,
+          ...(claims.guest ? { guest: true } : {}),
           projectId: ch.projectId,
         };
       } catch {

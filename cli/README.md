@@ -107,7 +107,7 @@ yyt members list | approve <id> | promote <id> | demote <id>        # admin
 yyt tokens list | create --name <n> | revoke <id>
 yyt channels list [--kind auth|topic|match|lobby|q|push] [--scope all]   # project context → that project; none → every team you sit in
 yyt channels get|extend|rotate-secret|delete <channel>               # id or name (name → project context); `rotate` = `rotate-secret`
-yyt channels create --kind auth  --name n --audience aud [--token-ttl 86400] [--redirect https://…]… \
+yyt channels create --kind auth  --name n --audience aud [--token-ttl 86400] [--guest] [--redirect https://…]… \
                     [--github-client-id id --github-client-secret s] [--google-client-id id --google-client-secret s]
 yyt channels create --kind topic --name n --auth-channel <auth-id|name>
 yyt channels create --kind match --name n --auth-channel <auth-id|name> --party-size 4 \

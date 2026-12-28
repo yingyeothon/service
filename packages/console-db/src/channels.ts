@@ -102,6 +102,8 @@ export interface AuthChannelConfig {
   /** `redirect` on `/start` must begin with one of these. Empty list = browser flow disabled. */
   redirectAllowlist: string[];
   providers: { github?: OAuthAppPublic; google?: OAuthAppPublic };
+  /** Anonymous sign-in (`docs/decisions.md` *Guest sign-in*); absent = off. */
+  guest?: boolean;
 }
 
 /** `secret_json` of an auth channel — never leaves the service. */

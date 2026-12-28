@@ -97,7 +97,7 @@ describe("serverless.yml invariants", () => {
       { httpApi: { method: "POST", path: "/push/{channelId}/send" } },
     ]);
     // One MariaDB connection per container: this stack's share of the
-    // budget in `rules/data.md` (8 of the 57 reserved against the host's 60).
+    // budget in `rules/data.md` (8 of the 59 reserved against the host's 60).
     expect(api!.reservedConcurrency + pushSend!.reservedConcurrency).toBe(8);
 
     // No new alarm: both functions' failure lines feed the one metric the
@@ -134,6 +134,49 @@ describe("serverless.yml invariants", () => {
     );
   });
 
+  it("auth: issuing guests has a function of its own", () => {
+    // Owner decision 2026-12-28: a flood of guest sign-ins must not take the
+    // containers the gateway's `GET /c/{ch}/verify` needs.
+    const doc = parse(
+      readFileSync(join(root, "services/auth/serverless.yml"), "utf8"),
+      { logLevel: "silent" },
+    ) as {
+      functions: Record<
+        string,
+        { handler: string; reservedConcurrency: number; events: unknown[] }
+      >;
+      resources: {
+        extensions: Record<
+          string,
+          { DependsOn?: unknown; Properties: Record<string, unknown> }
+        >;
+      };
+    };
+    const { api, guest } = doc.functions;
+    expect(Object.keys(doc.functions).sort()).toEqual(["api", "guest"]);
+    expect(api!.reservedConcurrency).toBe(10);
+    expect(api!.events).toEqual([{ httpApi: "*" }]);
+    // Not `api`'s handler: that one must answer 404 for the route.
+    expect(guest!.handler).toBe("src/handler.guestHandler");
+    expect(guest!.reservedConcurrency).toBe(2);
+    expect(guest!.events).toEqual([
+      { httpApi: { method: "POST", path: "/c/{ch}/guest" } },
+    ]);
+    // Only this form reaches CloudFormation (`rules/serverless-aws.md`), and
+    // API Gateway refuses settings for a route that does not exist yet.
+    const stage = doc.resources.extensions.HttpApiStage!;
+    expect(stage.Properties).toEqual({
+      RouteSettings: {
+        "POST /c/{ch}/guest": {
+          DetailedMetricsEnabled: true,
+          ThrottlingRateLimit: 10,
+          ThrottlingBurstLimit: 20,
+        },
+      },
+    });
+    expect(stage.DependsOn).toEqual(["HttpApiRoutePostCChVarGuest"]);
+  });
+
   it("the MariaDB connection budget stays inside the host's limit", () => {
     // `rules/data.md`, *Connection budget*: one connection per container,
     // so the reservations of every function that opens MariaDB add up to the
@@ -155,14 +198,14 @@ describe("serverless.yml invariants", () => {
           perStack[stack] = (perStack[stack] ?? 0) + fn.reservedConcurrency;
     }
     expect(perStack).toEqual({
-      auth: 10,
+      auth: 12,
       console: 12,
       match: 18,
       state: 8,
       topic: 9,
     });
     const total = Object.values(perStack).reduce((a, b) => a + b, 0);
-    expect(total).toBe(57);
+    expect(total).toBe(59);
     expect(total).toBeLessThanOrEqual(60);
   });
 
@@ -206,7 +249,7 @@ describe("serverless.yml invariants", () => {
     const { api, expire, siteDeploy, pushJob } = doc.functions;
     // One worker container: it is the pace of every campaign of the stage.
     // Its MariaDB connection is the one `api` gave up (10 -> 9), so the
-    // console's share stays 12 and the host total 57 (`rules/data.md`).
+    // console's share stays 12 and the host total did not move (`rules/data.md`).
     expect(pushJob!.reservedConcurrency).toBe(1);
     expect(api!.reservedConcurrency).toBe(9);
     expect(

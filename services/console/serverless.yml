@@ -413,7 +413,7 @@ functions:
     # One MySQL + one Redis connection per container; console's share of the
     # host budget is 12: 9 (api) + 1 (expire) + 1 (siteDeploy) + 1 (pushJob)
     # — rules/data.md. `api` gave one container to `pushJob` (2026-10-06), so
-    # the share and the host total (57 of 60) did not move.
+    # the share and the host total did not move.
     reservedConcurrency: 9
     # The KEK of encrypted asset bundles reaches this function only, never
     # the provider (which `expire`, `siteDeploy`, `gatewayProbe` and

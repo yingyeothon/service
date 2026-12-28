@@ -27,6 +27,7 @@ The generic contract column is what any lobby that signs its own tokens must mee
 | `exp`    | at least match time + 60 min                | `iat` + the channel's `tokenTtlSec`                                            | required                        | Tokens without `exp` are rejected (`requireExpiry` default `true`).                                        |
 | `iat`    | issued at                                   | always set; platform verifiers require it                                      | auto (required by yyt services) |                                                                                                            |
 | `jti`    | unique id                                   | not set                                                                        | optional                        | Unused now; handle for revocation lists later.                                                             |
+| `guest`  | not used                                    | `true` on a guest's token, otherwise absent                                    | optional                        | Marks an anonymous player (_Guest sign-in_ below). Absent means not a guest.                               |
 | `gameId` | match id                                    | not set                                                                        | optional                        | To bind a token to one match (see "Later").                                                                |
 
 **Never include PII** (`name`, `email`). Claims flow into the authorizer context, and API Gateway can log `$context.authorizer.*` — anything in a claim may end up in logs. The default context is `{ memberId }` only (also the policy `principalId`); the raw token is never put in the context.
@@ -125,6 +126,31 @@ The self-hosted WebSocket gateway (`docs/realtime-gateway-design.md`, `docs/deci
 **`userSalt` and what a channel without one discloses.** The salt is a random per-channel value minted at creation and held only in the platform's own storage (`docs/decisions.md` _Player ids are salted per auth channel_, 2026-09-09). It exists because every other input to the hash is knowable: the channel id is the `iss` of the player's own token, the provider is one of two, and a GitHub `providerUserId` is a public sequential integer. Without a salt a `userId` is therefore **not** a one-way name — anyone holding one can confirm whose it is, and anyone holding a list of them (a leaderboard page) can walk the provider id space offline and publish the mapping.
 
 An auth channel **whose stored secret holds no `userSalt` — every channel created before this shipped to its stage — keeps the unsalted derivation for ever**: a `userId` is the primary key of that channel's kv rows, state documents and leaderboard scores, so re-deriving it would orphan all three. Such a channel's ids stay reversible; a team that needs unlinkable ids creates a new auth channel. Nothing on the game side changes either way — `sub` is still 32 lowercase hex and no client library computes it.
+
+## Guest sign-in (added 2026-12-28)
+
+For anonymous play, on a channel whose config has `guest: true` (`docs/decisions.md` _Guest sign-in_). `GET /c/{ch}/.well-known/config` tells a client with `guest: true|false`; `providers` never lists it.
+
+```
+POST /c/{ch}/guest   {"guestSecret": "<43 characters>"}   → 200 {"jwt", "userId", "exp"}
+```
+
+- `guestSecret` is 32 bytes from a cryptographic random source, base64url without padding. Generate it once, store it on the device, send the same string every time: same secret, same `userId`. It is the player's only credential, so keep it out of URLs, logs and crash reports.
+- The token is an ordinary channel token plus the claim `guest: true`. There is no refresh: send the same request again before or after `exp`.
+- `GET /c/{ch}/verify` answers `{userId, exp, channelId, guest}`.
+- topic, match and the gateway take the token like any other. The state stack answers a guest's `GET` and refuses every other method with 403, `details.reason: "guest_read_only"`.
+
+| Status | Body                                                                      | Meaning                                                    | Client                                        |
+| ------ | ------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------- |
+| 400    | `error.code: "bad_request"`                                               | missing or malformed `guestSecret`                         | fix the request                               |
+| 403    | `error.code: "forbidden"`, `error.details.reason: "guest_disabled"`       | the channel does not allow guests                          | offer another sign-in; do not retry           |
+| 404    | `error.code: "not_found"`                                                 | no such channel                                            | do not retry                                  |
+| 410    | `error.code: "gone"`                                                      | the channel expired or is disabled                         | do not retry                                  |
+| 429    | `error.code: "rate_limited"`                                              | more than 60 requests from this address in 10 minutes      | wait for the next window (at most 10 minutes) |
+| 429    | `{"message": "Too Many Requests"}`, **no CORS headers**                   | API Gateway's route throttle (10 rps, burst 20, all games) | retry after 1–3 s with jitter                 |
+| 503    | `error.code: "unavailable"`, or `{"message": …}` **without CORS headers** | database or Redis down, or both containers busy            | retry after 1–3 s with jitter                 |
+
+CORS is the stack's: any origin, no credentials, `content-type` allowed, preflight 204. The answers marked "no CORS headers" come from API Gateway before our code runs, so a browser's `fetch` rejects with a network error instead of showing the status. Treat a network error on this route as "retry with jitter, a few times", not as "offline".
 
 ## Accepted costs
 

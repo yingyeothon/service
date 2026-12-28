@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeJwt } from "jose";
+import { SignJWT, decodeJwt } from "jose";
 import {
   channelIssuer,
   deriveUserId,
@@ -51,7 +51,39 @@ describe("channel token", () => {
       audience: "game-a",
       iat: 1000,
       exp: 1060,
+      // The token above has no such claim: what every token issued before
+      // guests existed looks like.
+      guest: false,
     });
+  });
+
+  it("marks a guest's token, and only the literal true counts", async () => {
+    const claimsOf = async (token: string) =>
+      verifyChannelToken(token, { ...base, clock: at(1_030_000) });
+    const sign = (guest?: boolean) =>
+      signChannelToken({
+        ...base,
+        userId: "u1",
+        ttlSec: 60,
+        guest,
+        clock: at(1_000_000),
+      });
+    const guest = await sign(true);
+    expect(decodeJwt(guest.token).guest).toBe(true);
+    expect((await claimsOf(guest.token)).guest).toBe(true);
+    // `false` is not written: a token either carries the claim or does not.
+    const plain = await sign(false);
+    expect(decodeJwt(plain.token)).not.toHaveProperty("guest");
+    expect((await claimsOf(plain.token)).guest).toBe(false);
+    const odd = await new SignJWT({ guest: "true" })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuer("yyt-auth/ch_1")
+      .setAudience(base.audience)
+      .setSubject("u1")
+      .setIssuedAt(1000)
+      .setExpirationTime(1060)
+      .sign(new TextEncoder().encode(base.secret));
+    expect((await claimsOf(odd)).guest).toBe(false);
   });
 
   it("rejects expired, wrong secret, wrong aud, wrong channel", async () => {

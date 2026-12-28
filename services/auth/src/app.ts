@@ -18,7 +18,7 @@ import {
   type RouteContext,
   type RouteResult,
 } from "@yyt/http";
-import { deriveUserId, signChannelToken, verifyChannelToken } from "@yyt/jwt";
+import { verifyChannelToken } from "@yyt/jwt";
 import type { Kv } from "@yyt/redis";
 import { z } from "zod";
 import {
@@ -27,6 +27,7 @@ import {
   type ChannelStore,
 } from "./channels.js";
 import { errorPage } from "./html.js";
+import { createIssuer } from "./issue.js";
 import {
   PROVIDER_NAMES,
   type OAuthApp,
@@ -98,12 +99,6 @@ function browser<Q>(
   };
 }
 
-export interface IssuedToken {
-  jwt: string;
-  userId: string;
-  exp: number;
-}
-
 export function createAuthApp({
   baseUrl,
   channels,
@@ -115,49 +110,7 @@ export function createAuthApp({
 }: AuthAppOptions): (event: HttpEvent) => Promise<HttpResult> {
   const states: StateStore = createStateStore(kv);
 
-  async function issue(
-    ch: AuthChannel,
-    provider: ProviderName,
-    providerUserId: string,
-  ): Promise<IssuedToken> {
-    // `?? ""` is a channel with no stored salt — one created before this
-    // shipped to the stage — whose ids must not move (`docs/decisions.md`
-    // *Player ids are salted per auth channel*).
-    const userId = deriveUserId(
-      ch.secret.userSalt ?? "",
-      ch.id,
-      provider,
-      providerUserId,
-    );
-    const { token, exp } = await signChannelToken({
-      secret: ch.secret.secret,
-      channelId: ch.id,
-      audience: ch.config.audience,
-      userId,
-      ttlSec: ch.config.tokenTtlSec,
-      clock,
-    });
-    await countIssued(ch.id);
-    logger.info("token issued", { channelId: ch.id, provider, userId });
-    return { jwt: token, userId, exp };
-  }
-
-  /** Best-effort daily counter; never fails the request. */
-  async function countIssued(channelId: string): Promise<void> {
-    const day = new Date(clock.now())
-      .toISOString()
-      .slice(0, 10)
-      .replace(/-/g, "");
-    const key = `issued:${channelId}:${day}`;
-    try {
-      if ((await kv.incr(key)) === 1) await kv.expire(key, 40 * 86400);
-    } catch (e) {
-      logger.warn("issued counter failed", {
-        channelId,
-        message: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
+  const issue = createIssuer({ kv, clock, logger });
 
   const startQuery = z.object({
     provider: providerSchema,
@@ -187,6 +140,8 @@ export function createAuthApp({
           audience: ch.config.audience,
           tokenTtlSec: ch.config.tokenTtlSec,
           providers: configured,
+          // Beside `providers`, never inside: clients start OAuth with those.
+          guest: ch.config.guest === true,
           callbackUrls: Object.fromEntries(
             configured.map((p) => [p, callbackUrl(baseUrl, ch.id, p)]),
           ),
@@ -319,7 +274,12 @@ export function createAuthApp({
           audience: ch.config.audience,
           clock,
         });
-        return { userId: claims.userId, exp: claims.exp, channelId: ch.id };
+        return {
+          userId: claims.userId,
+          exp: claims.exp,
+          channelId: ch.id,
+          guest: claims.guest,
+        };
       },
     },
     ...extraRoutes,

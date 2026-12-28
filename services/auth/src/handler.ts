@@ -11,6 +11,7 @@ import { createRedisKv, redisOptionsFromEnv } from "@yyt/redis";
 import { createAuthApp } from "./app.js";
 import { createChannelStore } from "./channels.js";
 import { createDebugRoutes } from "./debug.js";
+import { createGuestApp } from "./guest.js";
 import {
   createGithubProvider,
   createGoogleProvider,
@@ -22,8 +23,10 @@ const env = (name: string) => requireEnv(process.env, name);
 
 const logger = createJsonLogger(console);
 
-function build(): (event: HttpEvent) => Promise<HttpResult> {
-  const stage = env("STAGE");
+type App = (event: HttpEvent) => Promise<HttpResult>;
+
+/** What both functions hold: one Redis and one MySQL connection per container. */
+function connect(stage: string) {
   const redis = redisOptionsFromEnv();
   if (redis.prefix !== `auth:${stage}:`)
     throw new Error("REDIS_KEY_PREFIX must be auth:<stage>:");
@@ -31,8 +34,17 @@ function build(): (event: HttpEvent) => Promise<HttpResult> {
   const kv = createRedisKv(redis);
   // auth's MySQL account is SELECT-only; the repository is shared with the writer.
   const consoleDb = createConsoleDb(createPrismaClient(mysqlOptionsFromEnv()));
-  const channels = createChannelStore(consoleDb);
-  const clock = systemClock;
+  return { kv, channels: createChannelStore(consoleDb), clock: systemClock };
+}
+
+/** The `guest` function: guest sign-in alone, never the debug hooks. */
+function buildGuest(): App {
+  return createGuestApp({ ...connect(env("STAGE")), logger });
+}
+
+function build(): App {
+  const stage = env("STAGE");
+  const { kv, channels, clock } = connect(stage);
 
   // Debug hooks exist only on dev; a bad DEBUG_KEY or missing DEBUG_MYSQL_*
   // disables them instead of taking the real endpoints down with a 500.
@@ -78,9 +90,15 @@ function build(): (event: HttpEvent) => Promise<HttpResult> {
   });
 }
 
-let app: ((event: HttpEvent) => Promise<HttpResult>) | undefined;
+let app: App | undefined;
+let guestApp: App | undefined;
 
 export const handler = async (event: HttpEvent): Promise<HttpResult> => {
   app ??= build();
   return app(event);
+};
+
+export const guestHandler = async (event: HttpEvent): Promise<HttpResult> => {
+  guestApp ??= buildGuest();
+  return guestApp(event);
 };

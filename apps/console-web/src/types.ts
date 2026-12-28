@@ -268,6 +268,8 @@ export interface AuthConfig {
   tokenTtlSec: number;
   redirectAllowlist: string[];
   providers: { github?: { clientId: string }; google?: { clientId: string } };
+  /** Anonymous sign-in; absent = off. */
+  guest?: boolean;
 }
 export interface TopicConfig {
   authChannelId: string;

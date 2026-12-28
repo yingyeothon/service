@@ -146,7 +146,7 @@ functions:
   # over `api`'s catch-all. Same handler and bundle: the app routes by path.
   #
   # Two containers are two more MariaDB connections: state is 8 of the
-  # budget in rules/data.md (57 of the host's 60 over all five stacks).
+  # budget in rules/data.md (59 of the host's 60 over all five stacks).
   pushSend:
     handler: src/handler.handler
     reservedConcurrency: 2
